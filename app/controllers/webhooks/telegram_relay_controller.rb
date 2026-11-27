@@ -136,16 +136,7 @@ class Webhooks::TelegramRelayController < ActionController::API
     new_text = (edited_msg[:text] || edited_msg[:caption]).to_s.strip
     return if new_text.blank?
 
-    from = edited_msg[:from] || {}
-    matched_agent = find_agent_for_telegram_sender(conversation.account, from)
-    final_content = if matched_agent.present?
-                      new_text
-                    else
-                      from_name = [from[:first_name], from[:last_name]].compact.join(' ').presence || from[:username] || 'TG客服'
-                      "[TG客服: #{from_name}]\n#{new_text}"
-                    end
-
-    target_msg.update!(content: final_content)
+    target_msg.update!(content: new_text)
   rescue StandardError => e
     Rails.logger.warn "Failed to handle edited message: #{e.message}"
   end
@@ -563,9 +554,6 @@ class Webhooks::TelegramRelayController < ActionController::API
     from_full_name = [from[:first_name], from[:last_name]].compact.join(' ').strip
     tg_name = from_full_name.presence || (from[:username].present? ? "@#{from[:username]}" : "TG-#{from[:id].to_s.last(4)}")
 
-    # If sender is not bound to a Chatwoot agent, prepend [TG客服: 张三]
-    prefix = matched_agent.present? ? '' : "[TG客服: #{tg_name}]\n"
-
     default_content = if photo_array.present?
                         '[图片]'
                       elsif animation.present?
@@ -581,7 +569,7 @@ class Webhooks::TelegramRelayController < ActionController::API
                       end
 
     raw_content = text.presence || default_content
-    final_content = raw_content.present? ? "#{prefix}#{raw_content}" : nil
+    final_content = raw_content.presence
 
     message = conversation.messages.build(
       account: conversation.account,
@@ -604,8 +592,8 @@ class Webhooks::TelegramRelayController < ActionController::API
     attach_voice(message, voice || audio) if (voice || audio).present?
     attach_video(message, video) if video.present?
 
-    # If visual media without custom caption, and sender is bound, clear text bubble
-    if message.attachments.any? { |att| att.image? || att.video? } && msg[:text].blank? && msg[:caption].blank? && matched_agent.present?
+    # If visual media without custom caption, clear text bubble so only photo/video renders cleanly
+    if message.attachments.any? { |att| att.image? || att.video? } && msg[:text].blank? && msg[:caption].blank?
       message.content = nil
     end
 

@@ -104,6 +104,16 @@ export default {
     </div>
     <div class="relative flex items-center gap-1">
       <NextButton
+        v-tooltip.top-start="$t('INBOX.MENU_ITEM.MARK_ALL_READ')"
+        :label="$t('INBOX.MENU_ITEM.MARK_ALL_READ')"
+        icon="i-lucide-check-check"
+        slate
+        xs
+        faded
+        class="whitespace-nowrap"
+        @click="markAllRead"
+      />
+      <NextButton
         icon="i-lucide-sliders-vertical"
         slate
         xs

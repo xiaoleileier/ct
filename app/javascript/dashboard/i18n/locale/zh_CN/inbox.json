@@ -45,7 +45,7 @@
       "MARK_AS_UNREAD": "标记为未读",
       "SNOOZE": "推迟",
       "DELETE": "删除",
-      "MARK_ALL_READ": "全部标记为已读",
+      "MARK_ALL_READ": "一键已读",
       "DELETE_ALL": "删除全部",
       "DELETE_ALL_READ": "删除所有已读"
     },

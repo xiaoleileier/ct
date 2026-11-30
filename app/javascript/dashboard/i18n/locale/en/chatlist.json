@@ -136,8 +136,11 @@
     "MESSAGE_READ": "Read",
     "SENDING": "Sending",
     "MARK_ALL_READ": "Mark all as read",
+    "MARK_ALL_RESOLVED": "Mark all resolved",
     "ALERTS": {
-      "MARK_ALL_READ": "All conversations marked as read"
+      "MARK_ALL_READ": "All conversations marked as read",
+      "MARK_ALL_RESOLVED": "All conversations marked as resolved",
+      "NO_CONVERSATIONS_TO_RESOLVE": "No conversations to resolve"
     }
   }
 }

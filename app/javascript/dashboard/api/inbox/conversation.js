@@ -82,6 +82,10 @@ class ConversationApi extends ApiClient {
     return axios.post(`${this.url}/read_all`, params);
   }
 
+  resolveAll(params = {}) {
+    return axios.post(`${this.url}/resolve_all`, params);
+  }
+
   markMessagesUnread({ id }) {
     return axios.post(`${this.url}/${id}/unread`);
   }

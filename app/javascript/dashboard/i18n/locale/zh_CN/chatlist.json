@@ -136,8 +136,11 @@
     "MESSAGE_READ": "已读",
     "SENDING": "发送中",
     "MARK_ALL_READ": "一键已读",
+    "MARK_ALL_RESOLVED": "一键已处理",
     "ALERTS": {
-      "MARK_ALL_READ": "所有会话已标记为已读"
+      "MARK_ALL_READ": "所有会话已标记为已读",
+      "MARK_ALL_RESOLVED": "所有会话已标记为已处理",
+      "NO_CONVERSATIONS_TO_RESOLVE": "没有需要处理的会话"
     }
   }
 }

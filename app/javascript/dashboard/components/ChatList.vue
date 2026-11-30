@@ -144,6 +144,7 @@ const {
   onAssignTeamsForBulk,
   onUpdateConversations,
   onMarkAsRead,
+  onMarkAsResolved,
 } = useBulkActions();
 
 const {
@@ -814,6 +815,31 @@ const onMarkAllConversationsRead = async () => {
   }
 };
 
+const onMarkAllConversationsResolved = async () => {
+  try {
+    const unresolveIds = conversationList.value
+      .filter(c => c.status !== 'resolved')
+      .map(c => c.id);
+
+    if (!unresolveIds.length) {
+      useAlert(t('CHAT_LIST.ALERTS.NO_CONVERSATIONS_TO_RESOLVE'));
+      return;
+    }
+
+    await store.dispatch('markAllConversationsResolved', {
+      conversation_ids: unresolveIds,
+      assignee_type: activeAssigneeTab.value,
+      status: activeStatus.value,
+      inbox_id: props.conversationInbox || undefined,
+    });
+
+    emitter.emit('fetch_conversation_stats');
+    useAlert(t('CHAT_LIST.ALERTS.MARK_ALL_RESOLVED'));
+  } catch (error) {
+    useAlert(t('BULK_ACTION.UPDATE.UPDATE_FAILED'));
+  }
+};
+
 provide('selectConversation', selectConversation);
 provide('deSelectConversation', deSelectConversation);
 provide('assignAgent', onAssignAgent);
@@ -883,6 +909,7 @@ watch(conversationFilters, (newVal, oldVal) => {
       @reset-filters="resetAndFetchData"
       @basic-filter-change="onBasicFilterChange"
       @mark-all-read="onMarkAllConversationsRead"
+      @mark-all-resolved="onMarkAllConversationsResolved"
     />
 
     <TeleportWithDirection
@@ -934,6 +961,7 @@ watch(conversationFilters, (newVal, oldVal) => {
       @assign-labels="onAssignLabels"
       @assign-team="onAssignTeamsForBulk"
       @mark-as-read="onMarkAsRead"
+      @mark-as-resolved="onMarkAsResolved"
     />
     <div
       ref="conversationListRef"

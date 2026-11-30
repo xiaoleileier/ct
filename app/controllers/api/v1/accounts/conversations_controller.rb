@@ -3,7 +3,7 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   include DateRangeHelper
   include HmacConcern
 
-  before_action :conversation, except: [:index, :meta, :search, :create, :filter, :read_all]
+  before_action :conversation, except: [:index, :meta, :search, :create, :filter, :read_all, :resolve_all]
   before_action :inbox, :contact, :contact_inbox, only: [:create]
 
   ATTACHMENT_RESULTS_PER_PAGE = 100
@@ -124,6 +124,20 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
     # rubocop:disable Rails/SkipsModelValidations
     scope.update_all(agent_last_seen_at: now, assignee_last_seen_at: now)
     # rubocop:enable Rails/SkipsModelValidations
+    head :ok
+  end
+
+  def resolve_all
+    scope = if params[:conversation_ids].present?
+              Current.account.conversations.where(id: params[:conversation_ids])
+            else
+              conversation_finder.perform[:conversations].where.not(status: :resolved)
+            end
+
+    scope.find_each do |conv|
+      conv.resolved! unless conv.resolved?
+    end
+
     head :ok
   end
 

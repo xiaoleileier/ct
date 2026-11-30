@@ -145,6 +145,23 @@ export function useBulkActions() {
     }
   }
 
+  async function onMarkAsResolved(conversationId = null) {
+    try {
+      const ids = conversationId ? [conversationId] : selectedConversations.value;
+      await store.dispatch('bulkActions/process', {
+        type: 'Conversation',
+        ids,
+        fields: {
+          status: 'resolved',
+        },
+      });
+      store.dispatch('bulkActions/clearSelectedConversationIds');
+      useAlert(t('BULK_ACTION.RESOLVE_SUCCESFUL'));
+    } catch (err) {
+      useAlert(t('BULK_ACTION.RESOLVE_FAILED'));
+    }
+  }
+
   return {
     selectedConversations,
     selectedInboxes,
@@ -158,5 +175,6 @@ export function useBulkActions() {
     onAssignTeamsForBulk,
     onUpdateConversations,
     onMarkAsRead,
+    onMarkAsResolved,
   };
 }

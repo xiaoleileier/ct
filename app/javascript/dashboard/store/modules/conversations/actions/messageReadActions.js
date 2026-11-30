@@ -56,4 +56,24 @@ export default {
       throwErrorMessage(error);
     }
   },
+
+  markAllConversationsResolved: async ({ commit, state }, params = {}) => {
+    try {
+      await ConversationApi.resolveAll(params);
+      state.allConversations.forEach(conversation => {
+        if (
+          !params.conversation_ids ||
+          params.conversation_ids.length === 0 ||
+          params.conversation_ids.includes(conversation.id)
+        ) {
+          commit(types.CHANGE_CONVERSATION_STATUS, {
+            conversationId: conversation.id,
+            status: 'resolved',
+          });
+        }
+      });
+    } catch (error) {
+      throwErrorMessage(error);
+    }
+  },
 };

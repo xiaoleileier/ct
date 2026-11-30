@@ -11,6 +11,7 @@
     "ASSIGN_AGENT_TOOLTIP": "Assign agent",
     "ASSIGN_TEAM_TOOLTIP": "Assign team",
     "MARK_AS_READ": "Mark as read",
+    "MARK_AS_RESOLVED": "Mark as resolved",
     "MARK_AS_READ_SUCCESFUL": "Conversations marked as read successfully.",
     "MARK_AS_READ_FAILED": "Failed to mark conversations as read. Please try again.",
     "ASSIGN_SUCCESFUL": "Conversations assigned successfully.",

@@ -25,6 +25,7 @@ const emit = defineEmits([
   'basicFilterChange',
   'filtersModal',
   'markAllRead',
+  'markAllResolved',
 ]);
 
 const { uiSettings, updateUISettings } = useUISettings();
@@ -96,6 +97,17 @@ const toggleConversationLayout = () => {
         faded
         class="whitespace-nowrap"
         @click="emit('markAllRead')"
+      />
+      <NextButton
+        v-if="activeStatus !== 'resolved'"
+        v-tooltip.top="$t('CHAT_LIST.MARK_ALL_RESOLVED')"
+        :label="$t('CHAT_LIST.MARK_ALL_RESOLVED')"
+        icon="i-lucide-check-circle"
+        slate
+        xs
+        faded
+        class="whitespace-nowrap"
+        @click="emit('markAllResolved')"
       />
       <template v-if="hasAppliedFilters && !hasActiveFolders">
         <div class="relative">

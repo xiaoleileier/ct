@@ -58,6 +58,7 @@ export default {
     'assignTeam',
     'resolveConversations',
     'markAsRead',
+    'markAsResolved',
   ],
   data() {
     return {
@@ -141,6 +142,9 @@ export default {
     markSelectedAsRead() {
       this.$emit('markAsRead');
     },
+    markSelectedAsResolved() {
+      this.$emit('markAsResolved');
+    },
     toggleUpdateActions() {
       this.showUpdateActions = !this.showUpdateActions;
     },
@@ -184,6 +188,14 @@ export default {
           xs
           faded
           @click="markSelectedAsRead"
+        />
+        <NextButton
+          v-tooltip="$t('BULK_ACTION.MARK_AS_RESOLVED')"
+          icon="i-lucide-check-circle"
+          slate
+          xs
+          faded
+          @click="markSelectedAsResolved"
         />
         <NextButton
           v-tooltip="$t('BULK_ACTION.LABELS.ASSIGN_LABELS')"

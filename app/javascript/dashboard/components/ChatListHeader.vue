@@ -24,6 +24,7 @@ const emit = defineEmits([
   'resetFilters',
   'basicFilterChange',
   'filtersModal',
+  'markAllRead',
 ]);
 
 const { uiSettings, updateUISettings } = useUISettings();
@@ -86,6 +87,16 @@ const toggleConversationLayout = () => {
       </span>
     </div>
     <div class="flex items-center gap-1">
+      <NextButton
+        v-tooltip.top="$t('CHAT_LIST.MARK_ALL_READ')"
+        :label="$t('CHAT_LIST.MARK_ALL_READ')"
+        icon="i-lucide-check-check"
+        slate
+        xs
+        faded
+        class="whitespace-nowrap"
+        @click="emit('markAllRead')"
+      />
       <template v-if="hasAppliedFilters && !hasActiveFolders">
         <div class="relative">
           <NextButton

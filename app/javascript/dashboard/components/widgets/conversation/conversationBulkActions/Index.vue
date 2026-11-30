@@ -57,6 +57,7 @@ export default {
     'assignLabels',
     'assignTeam',
     'resolveConversations',
+    'markAsRead',
   ],
   data() {
     return {
@@ -137,6 +138,9 @@ export default {
     resolveConversations() {
       this.$emit('resolveConversations');
     },
+    markSelectedAsRead() {
+      this.$emit('markAsRead');
+    },
     toggleUpdateActions() {
       this.showUpdateActions = !this.showUpdateActions;
     },
@@ -173,6 +177,14 @@ export default {
         </span>
       </label>
       <div class="flex items-center gap-1 bulk-action__actions">
+        <NextButton
+          v-tooltip="$t('BULK_ACTION.MARK_AS_READ')"
+          icon="i-lucide-check-check"
+          slate
+          xs
+          faded
+          @click="markSelectedAsRead"
+        />
         <NextButton
           v-tooltip="$t('BULK_ACTION.LABELS.ASSIGN_LABELS')"
           icon="i-lucide-tags"

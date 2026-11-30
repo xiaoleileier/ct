@@ -143,6 +143,7 @@ const {
   onAssignLabels,
   onAssignTeamsForBulk,
   onUpdateConversations,
+  onMarkAsRead,
 } = useBulkActions();
 
 const {
@@ -794,6 +795,25 @@ const handleDelete = conversationId => {
   deleteConversationDialogRef.value.open();
 };
 
+const onMarkAllConversationsRead = async () => {
+  try {
+    const unreadIds = conversationList.value
+      .filter(c => c.unread_count > 0)
+      .map(c => c.id);
+
+    await store.dispatch('markAllConversationsRead', {
+      conversation_ids: unreadIds,
+      assignee_type: activeAssigneeTab.value,
+      status: activeStatus.value,
+      inbox_id: props.conversationInbox || undefined,
+    });
+
+    useAlert(t('CHAT_LIST.ALERTS.MARK_ALL_READ'));
+  } catch (error) {
+    // Ignore error
+  }
+};
+
 provide('selectConversation', selectConversation);
 provide('deSelectConversation', deSelectConversation);
 provide('assignAgent', onAssignAgent);
@@ -862,6 +882,7 @@ watch(conversationFilters, (newVal, oldVal) => {
       @filters-modal="onToggleAdvanceFiltersModal"
       @reset-filters="resetAndFetchData"
       @basic-filter-change="onBasicFilterChange"
+      @mark-all-read="onMarkAllConversationsRead"
     />
 
     <TeleportWithDirection
@@ -912,6 +933,7 @@ watch(conversationFilters, (newVal, oldVal) => {
       @update-conversations="onUpdateConversations"
       @assign-labels="onAssignLabels"
       @assign-team="onAssignTeamsForBulk"
+      @mark-as-read="onMarkAsRead"
     />
     <div
       ref="conversationListRef"

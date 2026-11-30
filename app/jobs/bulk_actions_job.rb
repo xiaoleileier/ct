@@ -22,10 +22,17 @@ class BulkActionsJob < ApplicationJob
   end
 
   def bulk_conversation_update
+    now = DateTime.now.utc
     params = available_params(@params)
     records.each do |conversation|
       bulk_add_labels(conversation)
       bulk_snoozed_until(conversation)
+      if @params[:fields] && @params[:fields][:mark_as_read]
+        # rubocop:disable Rails/SkipsModelValidations
+        conversation.update_column(:agent_last_seen_at, now)
+        conversation.update_column(:assignee_last_seen_at, now)
+        # rubocop:enable Rails/SkipsModelValidations
+      end
       conversation.update(params) if params
     end
   end
@@ -39,7 +46,9 @@ class BulkActionsJob < ApplicationJob
   def available_params(params)
     return unless params[:fields]
 
-    params[:fields].delete_if { |key, value| value.nil? && key == 'status' }
+    fields = params[:fields].dup
+    fields.delete_if { |key, value| (value.nil? && key == 'status') || key == 'mark_as_read' }
+    fields.presence
   end
 
   def bulk_add_labels(conversation)

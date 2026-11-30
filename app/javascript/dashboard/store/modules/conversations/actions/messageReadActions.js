@@ -32,4 +32,28 @@ export default {
       throwErrorMessage(error);
     }
   },
+
+  markAllConversationsRead: async ({ commit, state }, params = {}) => {
+    try {
+      await ConversationApi.readAll(params);
+      const now = Math.floor(Date.now() / 1000);
+      state.allConversations.forEach(conversation => {
+        if (
+          !params.conversation_ids ||
+          params.conversation_ids.length === 0 ||
+          params.conversation_ids.includes(conversation.id)
+        ) {
+          if (conversation.unread_count > 0) {
+            commit(mutationTypes.UPDATE_MESSAGE_UNREAD_COUNT, {
+              id: conversation.id,
+              lastSeen: now,
+              unreadCount: 0,
+            });
+          }
+        }
+      });
+    } catch (error) {
+      throwErrorMessage(error);
+    }
+  },
 };

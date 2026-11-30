@@ -132,6 +132,19 @@ export function useBulkActions() {
     }
   }
 
+  async function onMarkAsRead(conversationId = null) {
+    try {
+      const ids = conversationId ? [conversationId] : selectedConversations.value;
+      await store.dispatch('markAllConversationsRead', {
+        conversation_ids: ids,
+      });
+      store.dispatch('bulkActions/clearSelectedConversationIds');
+      useAlert(t('BULK_ACTION.MARK_AS_READ_SUCCESFUL'));
+    } catch (err) {
+      useAlert(t('BULK_ACTION.UPDATE.UPDATE_FAILED'));
+    }
+  }
+
   return {
     selectedConversations,
     selectedInboxes,
@@ -144,5 +157,6 @@ export function useBulkActions() {
     onAssignLabels,
     onAssignTeamsForBulk,
     onUpdateConversations,
+    onMarkAsRead,
   };
 }

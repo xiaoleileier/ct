@@ -134,6 +134,10 @@
     "HIDE_QUOTED_TEXT": "隐藏引用文字",
     "SHOW_QUOTED_TEXT": "显示引用文字",
     "MESSAGE_READ": "已读",
-    "SENDING": "发送中"
+    "SENDING": "发送中",
+    "MARK_ALL_READ": "一键已读",
+    "ALERTS": {
+      "MARK_ALL_READ": "所有会话已标记为已读"
+    }
   }
 }

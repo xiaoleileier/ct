@@ -3,7 +3,7 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   include DateRangeHelper
   include HmacConcern
 
-  before_action :conversation, except: [:index, :meta, :search, :create, :filter]
+  before_action :conversation, except: [:index, :meta, :search, :create, :filter, :read_all]
   before_action :inbox, :contact, :contact_inbox, only: [:create]
 
   ATTACHMENT_RESULTS_PER_PAGE = 100
@@ -111,6 +111,20 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
 
   def update_last_seen
     update_last_seen_on_conversation(DateTime.now.utc, assignee?)
+  end
+
+  def read_all
+    scope = if params[:conversation_ids].present?
+              Current.account.conversations.where(id: params[:conversation_ids])
+            else
+              conversation_finder.perform[:conversations]
+            end
+
+    now = DateTime.now.utc
+    # rubocop:disable Rails/SkipsModelValidations
+    scope.update_all(agent_last_seen_at: now, assignee_last_seen_at: now)
+    # rubocop:enable Rails/SkipsModelValidations
+    head :ok
   end
 
   def unread

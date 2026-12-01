@@ -87,12 +87,14 @@ const waitingMinutes = computed(() => {
   return Math.floor(diffSeconds / 60);
 });
 
+const isResolved = computed(() => props.chat.status === 'resolved');
+
 const isTimeoutWarning = computed(() => {
-  return waitingMinutes.value >= 1;
+  return !isResolved.value && waitingMinutes.value >= 1;
 });
 
 const isSevereTimeout = computed(() => {
-  return waitingMinutes.value >= 3;
+  return !isResolved.value && waitingMinutes.value >= 3;
 });
 
 const isInboxNameVisible = computed(() => !activeInbox.value);

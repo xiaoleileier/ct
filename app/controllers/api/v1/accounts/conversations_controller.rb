@@ -115,28 +115,73 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
 
   def read_all
     scope = if params[:conversation_ids].present?
-              Current.account.conversations.where(id: params[:conversation_ids])
+              Current.account.conversations.where(display_id: params[:conversation_ids])
             else
-              conversation_finder.perform[:conversations]
+              conversation_finder.filtered_conversations
             end
 
     now = DateTime.now.utc
-    # rubocop:disable Rails/SkipsModelValidations
-    scope.update_all(agent_last_seen_at: now, assignee_last_seen_at: now)
-    # rubocop:enable Rails/SkipsModelValidations
+    conversation_ids = scope.pluck(:id)
+    if conversation_ids.any?
+      # rubocop:disable Rails/SkipsModelValidations
+      Current.account.conversations.where(id: conversation_ids).update_all(
+        agent_last_seen_at: now,
+        assignee_last_seen_at: now
+      )
+      Notification.where(
+        account_id: Current.account.id,
+        user_id: Current.user.id,
+        primary_actor_type: 'Conversation',
+        primary_actor_id: conversation_ids,
+        read_at: nil
+      ).update_all(read_at: now)
+      # rubocop:enable Rails/SkipsModelValidations
+    end
     head :ok
   end
 
   def resolve_all
     scope = if params[:conversation_ids].present?
-              Current.account.conversations.where(id: params[:conversation_ids])
+              Current.account.conversations.where(display_id: params[:conversation_ids])
             else
-              conversation_finder.perform[:conversations].where.not(status: :resolved)
+              conversation_finder.filtered_conversations
             end
 
-    scope.find_each do |conv|
-      conv.resolved! unless conv.resolved?
+    now = DateTime.now.utc
+    unresolved_scope = scope.where.not(status: :resolved)
+    unresolved_ids = unresolved_scope.pluck(:id)
+
+    telegram_topic_ids = if unresolved_ids.any? && Telegram::ForumRelayService.configured?(Current.account)
+                           Current.account.conversations.where(id: unresolved_ids)
+                                  .where("additional_attributes ->> 'telegram_topic_id' IS NOT NULL")
+                                  .pluck(Arel.sql("additional_attributes ->> 'telegram_topic_id'"))
+                                  .compact_blank
+                         else
+                           []
+                         end
+
+    # rubocop:disable Rails/SkipsModelValidations
+    if unresolved_ids.any?
+      Current.account.conversations.where(id: unresolved_ids).update_all(
+        status: Conversation.statuses[:resolved],
+        waiting_since: nil,
+        snoozed_until: nil,
+        agent_last_seen_at: now,
+        assignee_last_seen_at: now,
+        updated_at: now
+      )
+      Notification.where(
+        account_id: Current.account.id,
+        primary_actor_type: 'Conversation',
+        primary_actor_id: unresolved_ids,
+        read_at: nil
+      ).update_all(read_at: now)
     end
+    # Also clear stale waiting_since on any already-resolved conversations in this view
+    scope.where(status: :resolved).where.not(waiting_since: nil).update_all(waiting_since: nil)
+    # rubocop:enable Rails/SkipsModelValidations
+
+    Telegram::CloseTopicsJob.perform_later(Current.account.id, telegram_topic_ids) if telegram_topic_ids.any?
 
     head :ok
   end

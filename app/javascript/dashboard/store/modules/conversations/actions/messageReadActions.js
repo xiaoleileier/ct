@@ -60,16 +60,24 @@ export default {
   markAllConversationsResolved: async ({ commit, state }, params = {}) => {
     try {
       await ConversationApi.resolveAll(params);
+      const now = Math.floor(Date.now() / 1000);
       state.allConversations.forEach(conversation => {
         if (
           !params.conversation_ids ||
           params.conversation_ids.length === 0 ||
           params.conversation_ids.includes(conversation.id)
         ) {
-          commit(types.CHANGE_CONVERSATION_STATUS, {
+          commit(mutationTypes.CHANGE_CONVERSATION_STATUS, {
             conversationId: conversation.id,
             status: 'resolved',
           });
+          if (conversation.unread_count > 0) {
+            commit(mutationTypes.UPDATE_MESSAGE_UNREAD_COUNT, {
+              id: conversation.id,
+              lastSeen: now,
+              unreadCount: 0,
+            });
+          }
         }
       });
     } catch (error) {

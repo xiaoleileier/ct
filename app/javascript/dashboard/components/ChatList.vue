@@ -796,44 +796,38 @@ const handleDelete = conversationId => {
   deleteConversationDialogRef.value.open();
 };
 
+const getAllActionParams = () => {
+  if (hasAppliedFiltersOrActiveFolders.value) {
+    return {
+      conversation_ids: conversationList.value.map(c => c.id),
+    };
+  }
+  return {
+    assignee_type: activeAssigneeTab.value,
+    status: activeStatus.value,
+    inbox_id: props.conversationInbox || undefined,
+    team_id: props.teamId || undefined,
+    labels: props.label ? [props.label] : undefined,
+    conversation_type: props.conversationType || undefined,
+  };
+};
+
 const onMarkAllConversationsRead = async () => {
   try {
-    const unreadIds = conversationList.value
-      .filter(c => c.unread_count > 0)
-      .map(c => c.id);
-
-    await store.dispatch('markAllConversationsRead', {
-      conversation_ids: unreadIds,
-      assignee_type: activeAssigneeTab.value,
-      status: activeStatus.value,
-      inbox_id: props.conversationInbox || undefined,
-    });
-
+    await store.dispatch('markAllConversationsRead', getAllActionParams());
+    store.dispatch('notifications/unReadCount');
     useAlert(t('CHAT_LIST.ALERTS.MARK_ALL_READ'));
   } catch (error) {
-    // Ignore error
+    useAlert(t('BULK_ACTION.UPDATE.UPDATE_FAILED'));
   }
 };
 
 const onMarkAllConversationsResolved = async () => {
   try {
-    const unresolveIds = conversationList.value
-      .filter(c => c.status !== 'resolved')
-      .map(c => c.id);
-
-    if (!unresolveIds.length) {
-      useAlert(t('CHAT_LIST.ALERTS.NO_CONVERSATIONS_TO_RESOLVE'));
-      return;
-    }
-
-    await store.dispatch('markAllConversationsResolved', {
-      conversation_ids: unresolveIds,
-      assignee_type: activeAssigneeTab.value,
-      status: activeStatus.value,
-      inbox_id: props.conversationInbox || undefined,
-    });
-
+    await store.dispatch('markAllConversationsResolved', getAllActionParams());
+    store.dispatch('notifications/unReadCount');
     emitter.emit('fetch_conversation_stats');
+    resetAndFetchData();
     useAlert(t('CHAT_LIST.ALERTS.MARK_ALL_RESOLVED'));
   } catch (error) {
     useAlert(t('BULK_ACTION.UPDATE.UPDATE_FAILED'));

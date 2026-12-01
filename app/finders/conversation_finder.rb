@@ -55,6 +55,12 @@ class ConversationFinder
     }
   end
 
+  def filtered_conversations
+    set_up
+    filter_by_assignee_type
+    @conversations
+  end
+
   private
 
   def set_up

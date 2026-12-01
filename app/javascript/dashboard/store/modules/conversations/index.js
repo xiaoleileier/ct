@@ -129,6 +129,10 @@ export const mutations = {
       getters.getConversationById(_state)(conversationId) || {};
     conversation.snoozed_until = snoozedUntil;
     conversation.status = status;
+    if (status === 'resolved') {
+      conversation.waiting_since = 0;
+      conversation.unread_count = 0;
+    }
   },
 
   [types.MUTE_CONVERSATION](_state) {

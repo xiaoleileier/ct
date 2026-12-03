@@ -566,7 +566,16 @@ zh_CN:
         description: 'Captain AI 使用的对话模型名称（默认：gpt-4o-mini）。'
       CAPTAIN_OPEN_AI_ENDPOINT:
         title: 'OpenAI API 接口端点 (可选)'
-        description: 'OpenAI API 基础请求地址，支持填写官方地址或自定义第三方中转反代地址。'
+        description: 'OpenAI API 基础请求地址，支持填写官方地址或自定义第三方中转反代地址（带或不带 /v1 均可）。'
+      CAPTAIN_OPEN_AI_BACKUP_API_KEY:
+        title: '备用 OpenAI API 密钥 (可选)'
+        description: '主 API 不可用（故障、限流或余额不足）时自动切换的备用 API Key，留空则不启用备用切换。'
+      CAPTAIN_OPEN_AI_BACKUP_MODEL:
+        title: '备用 OpenAI 对话模型 (可选)'
+        description: '备用 API 使用的对话模型名称（留空则复用主对话模型）。'
+      CAPTAIN_OPEN_AI_BACKUP_ENDPOINT:
+        title: '备用 OpenAI API 接口端点 (可选)'
+        description: '备用 API 基础请求地址，支持填写官方地址或第三方中转地址（带或不带 /v1 均可，留空默认官方地址）。'
       CAPTAIN_EMBEDDING_MODEL:
         title: 'Embedding 向量嵌入模型 (可选)'
         description: '用于知识库与帮助文档切片向量化的嵌入模型（默认：text-embedding-3-small）。'

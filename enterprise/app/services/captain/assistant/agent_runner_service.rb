@@ -18,15 +18,19 @@ class Captain::Assistant::AgentRunnerService
   end
 
   def generate_response(message_history: [])
-    refresh_agents_config
-    agents = build_and_wire_agents
     context = build_context(message_history)
     message_to_process = extract_last_user_message(message_history)
-    runner = Agents::Runner.with_agents(*agents)
-    runner = add_callbacks_to_runner(runner) if @callbacks.any?
-    result = runner.run(message_to_process, context: context, max_turns: 100)
 
-    process_agent_result(result)
+    Llm::OpenAiFailover.with_provider(default_model: OpenAiConstants::DEFAULT_MODEL) do |provider|
+      apply_agents_config(provider)
+      agents = build_and_wire_agents(model: provider[:model])
+      runner = Agents::Runner.with_agents(*agents)
+      runner = add_callbacks_to_runner(runner) if @callbacks.any?
+      result = runner.run(message_to_process, context: context, max_turns: 100)
+      raise StandardError, result.error.to_s if result.respond_to?(:error) && result.error.present?
+
+      process_agent_result(result)
+    end
   rescue StandardError => e
     # when running the agent runner service in a rake task, the conversation might not have an account associated
     # for regular production usage, it will run just fine
@@ -39,21 +43,12 @@ class Captain::Assistant::AgentRunnerService
 
   private
 
-  def refresh_agents_config
-    api_key = InstallationConfig.find_by(name: 'CAPTAIN_OPEN_AI_API_KEY')&.value
-    model = InstallationConfig.find_by(name: 'CAPTAIN_OPEN_AI_MODEL')&.value.presence || OpenAiConstants::DEFAULT_MODEL
-    api_endpoint = InstallationConfig.find_by(name: 'CAPTAIN_OPEN_AI_ENDPOINT')&.value || OpenAiConstants::DEFAULT_ENDPOINT
-
-    if api_key.present?
-      Agents.configure do |config|
-        config.openai_api_key = api_key
-        if api_endpoint.present?
-          api_base = "#{api_endpoint.chomp('/')}/v1"
-          config.openai_api_base = api_base
-        end
-        config.default_model = model
-        config.debug = false
-      end
+  def apply_agents_config(provider)
+    Agents.configure do |config|
+      config.openai_api_key = provider[:api_key]
+      config.openai_api_base = provider[:uri_base]
+      config.default_model = provider[:model]
+      config.debug = false
     end
   rescue StandardError => e
     Rails.logger.error "Failed to refresh AI Agents SDK config: #{e.message}"
@@ -154,9 +149,9 @@ class Captain::Assistant::AgentRunnerService
     state
   end
 
-  def build_and_wire_agents
-    assistant_agent = @assistant.agent
-    scenario_agents = @assistant.scenarios.enabled.map(&:agent)
+  def build_and_wire_agents(model: nil)
+    assistant_agent = @assistant.agent(model: model)
+    scenario_agents = @assistant.scenarios.enabled.map { |scenario| scenario.agent(model: model) }
 
     assistant_agent.register_handoffs(*scenario_agents) if scenario_agents.any?
     scenario_agents.each { |scenario_agent| scenario_agent.register_handoffs(assistant_agent) }

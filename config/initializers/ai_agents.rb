@@ -11,8 +11,7 @@ Rails.application.config.after_initialize do
     Agents.configure do |config|
       config.openai_api_key = api_key
       if api_endpoint.present?
-        api_base = "#{api_endpoint.chomp('/')}/v1"
-        config.openai_api_base = api_base
+        config.openai_api_base = Llm::OpenAiFailover.normalize_uri_base(api_endpoint)
       end
       config.default_model = model
       config.debug = false

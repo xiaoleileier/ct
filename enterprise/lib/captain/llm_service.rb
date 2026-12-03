@@ -2,16 +2,10 @@ require 'openai'
 
 class Captain::LlmService
   def initialize(config)
-    api_key = config[:api_key].presence || InstallationConfig.find_by(name: 'CAPTAIN_OPEN_AI_API_KEY')&.value
-    endpoint = InstallationConfig.find_by(name: 'CAPTAIN_OPEN_AI_ENDPOINT')&.value.to_s.strip.chomp('/')
-    endpoint = 'https://api.openai.com' if endpoint.blank?
-    uri_base = endpoint.end_with?('/v1') ? endpoint : "#{endpoint}/v1"
-
-    @client = OpenAI::Client.new(
-      access_token: api_key,
-      uri_base: uri_base,
-      request_timeout: 180,
-      log_errors: Rails.env.development?
+    @client = Llm::FailoverClient.new(
+      api_key: config[:api_key].presence,
+      default_model: 'gpt-4o',
+      request_timeout: 180
     )
     @model = InstallationConfig.find_by(name: 'CAPTAIN_OPEN_AI_MODEL')&.value.presence || 'gpt-4o'
     @logger = Rails.logger

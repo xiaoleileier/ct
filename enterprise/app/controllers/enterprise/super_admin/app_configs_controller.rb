@@ -1,4 +1,9 @@
 module Enterprise::SuperAdmin::AppConfigsController
+  def create
+    super
+    Llm::OpenAiFailover.reset_primary_status! if @config == 'captain'
+  end
+
   private
 
   def allowed_configs
@@ -42,6 +47,9 @@ module Enterprise::SuperAdmin::AppConfigsController
       CAPTAIN_OPEN_AI_API_KEY
       CAPTAIN_OPEN_AI_MODEL
       CAPTAIN_OPEN_AI_ENDPOINT
+      CAPTAIN_OPEN_AI_BACKUP_API_KEY
+      CAPTAIN_OPEN_AI_BACKUP_MODEL
+      CAPTAIN_OPEN_AI_BACKUP_ENDPOINT
       CAPTAIN_EMBEDDING_MODEL
       CAPTAIN_FIRECRAWL_API_KEY
     ]

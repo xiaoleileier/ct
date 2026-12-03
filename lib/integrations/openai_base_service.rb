@@ -81,10 +81,8 @@ class Integrations::OpenaiBaseService
   end
 
   def api_url
-    endpoint = InstallationConfig.find_by(name: 'CAPTAIN_OPEN_AI_ENDPOINT')&.value.to_s.strip.chomp('/')
-    endpoint = 'https://api.openai.com' if endpoint.blank?
-    base = endpoint.end_with?('/v1') ? endpoint : "#{endpoint}/v1"
-    "#{base}/chat/completions"
+    endpoint = InstallationConfig.find_by(name: 'CAPTAIN_OPEN_AI_ENDPOINT')&.value
+    "#{Llm::OpenAiFailover.normalize_uri_base(endpoint)}/chat/completions"
   end
 
   def make_api_call(body)

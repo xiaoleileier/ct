@@ -1,10 +1,43 @@
 module Enterprise::SuperAdmin::AppConfigsController
-  def create
+  LEGACY_BACKUP_KEYS = %w[
+    CAPTAIN_OPEN_AI_BACKUP_API_KEY
+    CAPTAIN_OPEN_AI_BACKUP_MODEL
+    CAPTAIN_OPEN_AI_BACKUP_ENDPOINT
+  ].freeze
+
+  def show
     super
-    Llm::OpenAiFailover.reset_primary_status! if @config == 'captain'
+    preload_captain_backup_providers if @config == 'captain'
+  end
+
+  def create
+    sanitize_captain_backup_providers if @config == 'captain'
+    super
+    return unless @config == 'captain'
+
+    clear_legacy_captain_backup_configs
+    Llm::OpenAiFailover.reset_primary_status!
   end
 
   private
+
+  def preload_captain_backup_providers
+    return if @app_config.key?('CAPTAIN_OPEN_AI_BACKUP_PROVIDERS')
+
+    @app_config['CAPTAIN_OPEN_AI_BACKUP_PROVIDERS'] = Llm::OpenAiFailover.raw_backup_providers.to_json
+  end
+
+  def sanitize_captain_backup_providers
+    raw = params.dig('app_config', 'CAPTAIN_OPEN_AI_BACKUP_PROVIDERS')
+    return if raw.nil?
+
+    cleaned = Llm::OpenAiFailover.parse_backup_providers(raw)
+    params['app_config']['CAPTAIN_OPEN_AI_BACKUP_PROVIDERS'] = cleaned.to_json
+  end
+
+  def clear_legacy_captain_backup_configs
+    InstallationConfig.where(name: LEGACY_BACKUP_KEYS).delete_all
+  end
 
   def allowed_configs
     return super if ChatwootHub.pricing_plan == 'community'
@@ -47,9 +80,7 @@ module Enterprise::SuperAdmin::AppConfigsController
       CAPTAIN_OPEN_AI_API_KEY
       CAPTAIN_OPEN_AI_MODEL
       CAPTAIN_OPEN_AI_ENDPOINT
-      CAPTAIN_OPEN_AI_BACKUP_API_KEY
-      CAPTAIN_OPEN_AI_BACKUP_MODEL
-      CAPTAIN_OPEN_AI_BACKUP_ENDPOINT
+      CAPTAIN_OPEN_AI_BACKUP_PROVIDERS
       CAPTAIN_EMBEDDING_MODEL
       CAPTAIN_FIRECRAWL_API_KEY
     ]

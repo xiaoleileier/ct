@@ -1,4 +1,9 @@
 {
+  "ACCESSIBILITY": {
+    "TYPING": "Agent is typing a message",
+    "SELECT_COUNTRY": "Select country or region",
+    "CLEAR_COUNTRY": "Clear selection"
+  },
   "NAV": { "HOME": "Home", "MESSAGES": "Messages", "HELP": "Help", "SOUND": "Notification sound" },
   "TELEGRAM_REMINDER": {
     "TITLE": "Stay in touch",

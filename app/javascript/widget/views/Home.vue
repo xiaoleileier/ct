@@ -18,9 +18,15 @@ const store = useStore();
 const router = useRouter();
 const { locale } = useI18n();
 const tab = ref('HOME');
-const tabs = window.chatwootWebChannel?.portal
-  ? ['HOME', 'MESSAGES', 'HELP']
-  : ['HOME', 'MESSAGES'];
+const portalSlug = computed(() => window.chatwootWebChannel?.portal?.slug);
+const tabs = computed(() =>
+  window.chatwootWebChannel?.portal
+    ? ['HOME', 'MESSAGES', 'HELP']
+    : ['HOME', 'MESSAGES']
+);
+watch(tabs, keys => {
+  if (!keys.includes(tab.value)) tab.value = 'HOME';
+});
 const shortcuts = computed(() =>
   hotQuestions(locale.value.startsWith('zh')).slice(0, 4)
 );
@@ -53,6 +59,13 @@ const hasConversation = computed(() =>
     store.state.conversationAttributes.id ||
     store.getters['conversation/getConversationSize']
   )
+);
+const single = computed(
+  () => window.chatwootWebChannel?.lockToSingleConversation
+);
+const canStart = computed(
+  () =>
+    !single.value || (!hasConversation.value && !loading.value && !failed.value)
 );
 const dateFormat = computed(
   () =>
@@ -229,10 +242,11 @@ async function openConversation(item) {
       v-if="tab !== 'HELP'"
       :available-agents="availableAgents"
       :has-conversation="hasConversation"
+      :can-start="canStart"
       :disabled="opening"
       @start-conversation="startConversation"
     />
-    <div v-if="tab === 'HOME'" class="flex flex-wrap gap-2">
+    <div v-if="tab === 'HOME' && canStart" class="flex flex-wrap gap-2">
       <button
         v-for="(question, index) in shortcuts"
         :key="index"
@@ -244,6 +258,14 @@ async function openConversation(item) {
         {{ question }}
       </button>
     </div>
+    <button
+      v-if="tab !== 'HELP' && single && !history.length && hasConversation"
+      type="button"
+      class="rounded-xl bg-n-background p-4 text-start text-sm text-n-slate-12 shadow"
+      @click="router.replace({ name: 'messages' })"
+    >
+      {{ $t('CONTINUE_CONVERSATION') }}
+    </button>
     <section
       v-if="tab !== 'HELP' && history.length"
       class="rounded-xl bg-n-background shadow divide-y divide-n-container"
@@ -300,7 +322,7 @@ async function openConversation(item) {
     >
       {{ failed ? $t('COMPONENTS.MESSAGE_BUBBLE.RETRY') : $t('HISTORY.MORE') }}
     </button>
-    <ArticleContainer v-if="tab === 'HELP'" />
+    <ArticleContainer v-if="tab === 'HELP'" :key="portalSlug" />
     <nav
       class="sticky bottom-0 mt-auto flex items-center justify-around rounded-xl bg-n-background p-3 shadow"
     >

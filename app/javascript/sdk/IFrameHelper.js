@@ -63,6 +63,19 @@ const updateCampaignReadStatus = baseDomain => {
   });
 };
 
+const colorKey = () => 'cw:color:' + window.$chatwoot.websiteToken;
+const validColor = value => /^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(value);
+const initialColor = () => {
+  try {
+    const cached = localStorage.getItem(colorKey());
+    if (validColor(cached)) return cached;
+  } catch {
+    // Storage may be blocked by the host browser.
+  }
+  const configured = window.chatwootSettings?.widgetColor;
+  return validColor(configured) ? configured : undefined;
+};
+
 export const IFrameHelper = {
   getUrl({ baseUrl, websiteToken }) {
     return `${baseUrl}/widget?website_token=${websiteToken}`;
@@ -78,7 +91,7 @@ export const IFrameHelper = {
     if (!bubbleHolder.isConnected) {
       if (bubbleHolder.contains(chatBubble))
         document.body.appendChild(bubbleHolder);
-      else IFrameHelper.initBubble(window.chatwootSettings?.widgetColor);
+      else IFrameHelper.initBubble(initialColor());
     }
     if (
       frame?.isConnected &&
@@ -298,7 +311,10 @@ export const IFrameHelper = {
 
   events: {
     // Reveal only the server-rendered placeholder. Identity and API calls still wait for loaded.
-    skeletonReady: () => {
+    widgetColorChanged: ({ widgetColor }) =>
+      IFrameHelper.applyColor(widgetColor),
+    skeletonReady: ({ widgetColor } = {}) => {
+      IFrameHelper.applyColor(widgetColor);
       const iframe = IFrameHelper.getAppFrame();
       if (iframe) iframe.style.visibility = '';
     },
@@ -529,13 +545,21 @@ export const IFrameHelper = {
 
     if (!IFrameHelper.getBubbleHolder().length) {
       IFrameHelper.initBubble(widgetColor);
-    } else if (widgetColor) {
-      chatBubble.style.background = widgetColor;
-      closeBubble.style.background = widgetColor;
-      if (isWidgetColorLighter(widgetColor)) {
-        addClasses(chatBubble, 'woot-widget-bubble-color--lighter');
-        addClasses(closeBubble, 'woot-widget-bubble-color--lighter');
-      }
+    }
+    IFrameHelper.applyColor(widgetColor);
+  },
+  applyColor: color => {
+    if (!validColor(color) || IFrameHelper.currentColor === color) return;
+    IFrameHelper.currentColor = color;
+    const lighter = isWidgetColorLighter(color);
+    [chatBubble, closeBubble].forEach(button => {
+      button.style.background = color;
+      button.classList.toggle('woot-widget-bubble-color--lighter', lighter);
+    });
+    try {
+      localStorage.setItem(colorKey(), color);
+    } catch {
+      // Color updates still work without persistent storage.
     }
   },
   toggleCloseButton: () => {

@@ -53,8 +53,14 @@ export const actions = {
         setAttributes(commit, data);
       }
       const { messages } = data;
-      const [message = {}] = messages;
-      commit('pushMessageToConversation', message);
+      if (messages?.length > 1) {
+        commit(
+          'setMessagesInConversation',
+          getNonDeletedMessages({ messages })
+        );
+      } else {
+        commit('pushMessageToConversation', messages?.[0] || {});
+      }
       // Emit event to notify that conversation is created and show the chat screen
       emitter.emit(ON_CONVERSATION_CREATED);
     } catch (error) {

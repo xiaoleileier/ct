@@ -22,6 +22,7 @@ class ActionCableConnector extends BaseActionCableConnector {
       'conversation.status_changed': this.onStatusChange,
       'conversation.created': this.onConversationCreated,
       'presence.update': this.onPresenceUpdate,
+      'widget.settings_changed': this.onWidgetSettings,
       'contact.merged': this.onContactMerge,
     };
   }
@@ -45,7 +46,15 @@ class ActionCableConnector extends BaseActionCableConnector {
     this.setLastMessageId();
   };
 
+  onWidgetSettings = settings => {
+    Object.assign(window.chatwootWebChannel, settings);
+    const { widgetColor } = settings;
+    this.app.$store.dispatch('appConfig/setWidgetColor', widgetColor);
+    IFrameHelper.sendMessage({ event: 'widgetColorChanged', widgetColor });
+  };
+
   onReconnect = () => {
+    this.subscription.perform('refresh_widget_settings');
     IFrameHelper.sendMessage({ event: 'diagnostic', name: 'reconnected' });
     this.syncLatestMessages();
     emitter.emit(ON_HISTORY_CHANGED);

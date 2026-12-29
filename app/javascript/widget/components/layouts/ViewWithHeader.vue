@@ -38,10 +38,19 @@ export default {
       }
       return !this.isOnHomeView;
     },
-    hasIntroText() {
+    introHeading() {
       return (
-        this.channelConfig.welcomeTitle || this.channelConfig.welcomeTagline
+        this.channelConfig.welcomeTitle?.trim() || this.appConfig.welcomeTitle
       );
+    },
+    introBody() {
+      return (
+        this.channelConfig.welcomeTagline?.trim() ||
+        this.appConfig.welcomeDescription
+      );
+    },
+    hasIntroText() {
+      return Boolean(this.introHeading || this.introBody);
     },
     showBackButton() {
       return ['article-viewer', 'messages', 'prechat-form'].includes(
@@ -119,10 +128,9 @@ export default {
       >
         <ChatHeaderExpanded
           v-if="!isHeaderCollapsed"
-          :intro-heading="appConfig.welcomeTitle || channelConfig.welcomeTitle"
-          :intro-body="
-            appConfig.welcomeDescription || channelConfig.welcomeTagline
-          "
+          :website-name="channelConfig.websiteName"
+          :intro-heading="introHeading"
+          :intro-body="introBody"
           :avatar-url="channelConfig.avatarUrl"
           :show-popout-button="appConfig.showPopoutButton"
         />

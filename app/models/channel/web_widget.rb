@@ -64,11 +64,12 @@ class Channel::WebWidget < ApplicationRecord
 
   def web_widget_script
     mode = inbox.account.widget_load_mode
+    color = widget_color if widget_color&.match?(/\A#(?:[a-f0-9]{3}|[a-f0-9]{6})\z/i)
     "
     <script>
       (function(d,t) {
         var BASE_URL=\"#{ENV.fetch('FRONTEND_URL', '')}\";
-        window.chatwootSettings = Object.assign({loadMode: '#{mode}'}, window.chatwootSettings);
+        window.chatwootSettings = Object.assign({loadMode: '#{mode}'}, window.chatwootSettings, {widgetColor: #{color.to_json}});
         var attempts=0;
         function start(){
           window.chatwootSDK.run({

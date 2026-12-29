@@ -12,6 +12,7 @@ import FloatingVue from 'floating-vue';
 import WootUiKit from 'dashboard/components';
 import App from 'dashboard/App.vue';
 import i18nMessages from 'dashboard/i18n';
+import supplement from 'dashboard/i18n/supplement/en.json';
 import createAxios from 'dashboard/helper/APIHelper';
 
 import commonHelpers, { isJSONValid } from 'dashboard/helper/commons';
@@ -38,6 +39,7 @@ const i18n = createI18n({
   locale: 'en',
   messages: i18nMessages,
 });
+i18n.global.mergeLocaleMessage('zh_CN', supplement.zh_CN);
 
 sync(store, router);
 

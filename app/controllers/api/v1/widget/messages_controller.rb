@@ -9,7 +9,9 @@ class Api::V1::Widget::MessagesController < Api::V1::Widget::BaseController
     @contact_inbox.with_lock do
       @contact = @contact_inbox.contact
       set_conversation
-      conversation.lock! if request.headers['X-Widget-Conversation-Id'].present?
+      conversation.lock! if inbox.lock_to_single_conversation? || request.headers['X-Widget-Conversation-Id'].present?
+      next head :forbidden if reply_blocked?
+
       key = permitted_params.dig(:message, :echo_id).to_s
       if key.match?(/\A[a-zA-Z0-9_-]{8,64}\z/)
         @message = conversation.messages.incoming.where(sender: @contact).find_by(source_id: "widget:#{key}")
@@ -55,6 +57,9 @@ class Api::V1::Widget::MessagesController < Api::V1::Widget::BaseController
   end
 
   def set_conversation
+    if request.headers['X-Widget-Conversation-Id'].blank? && inbox.lock_to_single_conversation?
+      @conversation = single_conversation
+    end
     @conversation = create_conversation if conversation.nil?
   end
 

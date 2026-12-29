@@ -9,6 +9,13 @@ class RoomChannel < ApplicationCable::Channel
     broadcast_presence
   end
 
+  def refresh_widget_settings
+    return unless @contact_inbox
+
+    inbox = @contact_inbox.reload.inbox
+    transmit(Widget::InboxSettings.event(inbox)) if inbox.web_widget?
+  end
+
   def update_presence
     update_subscription
     broadcast_presence
@@ -26,6 +33,7 @@ class RoomChannel < ApplicationCable::Channel
 
   def ensure_stream
     stream_from pubsub_token
+    stream_from Widget::InboxSettings.stream(@contact_inbox.inbox_id) if @contact_inbox
     stream_from "account_#{@current_account.id}" if @current_account.present? && @current_user.is_a?(User)
   end
 
@@ -41,7 +49,8 @@ class RoomChannel < ApplicationCable::Channel
 
   def current_user
     @current_user ||= if params[:user_id].blank?
-                        ContactInbox.find_by!(pubsub_token: pubsub_token).contact
+                        @contact_inbox = ContactInbox.find_by!(pubsub_token: pubsub_token)
+                        @contact_inbox.contact
                       else
                         User.find_by!(pubsub_token: pubsub_token, id: params[:user_id])
                       end

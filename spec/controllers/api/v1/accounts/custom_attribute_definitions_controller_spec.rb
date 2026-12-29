@@ -1,7 +1,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Custom Attribute Definitions API', type: :request do
-  let(:account) { create(:account) }
+  let!(:account) { create(:account) }
   let(:user) { create(:user, account: account) }
 
   describe 'GET /api/v1/accounts/{account.id}/custom_attribute_definitions' do
@@ -25,8 +25,7 @@ RSpec.describe 'Custom Attribute Definitions API', type: :request do
         expect(response).to have_http_status(:success)
         response_body = response.parsed_body
 
-        expect(response_body.count).to eq(2)
-        expect(response_body.first['attribute_key']).to eq(custom_attribute_definition.attribute_key)
+        expect(response_body.pluck('id')).to match_array(account.custom_attribute_definitions.ids)
       end
     end
   end
@@ -159,7 +158,7 @@ RSpec.describe 'Custom Attribute Definitions API', type: :request do
                headers: user.create_new_auth_token,
                as: :json
         expect(response).to have_http_status(:no_content)
-        expect(account.custom_attribute_definitions.count).to be 0
+        expect(account.custom_attribute_definitions.exists?(custom_attribute_definition.id)).to be(false)
       end
     end
   end

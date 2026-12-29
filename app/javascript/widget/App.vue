@@ -5,6 +5,10 @@ import addHours from 'date-fns/addHours';
 import { IFrameHelper, RNHelper } from 'widget/helpers/utils';
 import configMixin from './mixins/configMixin';
 import { requestWidgetClose } from './helpers/telegramReminder';
+import {
+  initialWidgetLocale,
+  normalizeWidgetLocale,
+} from './helpers/widgetLocale';
 import { getLocale } from './helpers/urlParamsHelper';
 import { getLanguageDirection } from 'dashboard/components/widgets/conversation/advancedFilterItems/languages';
 import { isEmptyObject } from 'widget/helpers/utils';
@@ -24,7 +28,14 @@ import { useAvailability } from 'widget/composables/useAvailability';
 import { SDK_SET_BUBBLE_VISIBILITY } from '../shared/constants/sharedFrameEvents';
 import { emitter } from 'shared/helpers/mitt';
 
-const locales = import.meta.glob('./i18n/locale/*.json', { import: 'default' });
+const locales = import.meta.glob(
+  [
+    './i18n/locale/*.json',
+    '!./i18n/locale/en.json',
+    '!./i18n/locale/zh_CN.json',
+  ],
+  { import: 'default' }
+);
 
 export default {
   name: 'App',
@@ -87,7 +98,7 @@ export default {
   },
   mounted() {
     const { websiteToken, locale, widgetColor } = window.chatwootWebChannel;
-    this.setLocale(locale);
+    this.setLocale(initialWidgetLocale(locale, navigator.language));
     this.setWidgetColor(widgetColor);
     setHeader(window.authToken);
     if (this.isIFrame) {
@@ -150,18 +161,13 @@ export default {
     async setLocale(localeWithVariation) {
       if (!localeWithVariation) return;
       const { enabledLanguages } = window.chatwootWebChannel;
-      const localeWithoutVariation = localeWithVariation.split('_')[0];
-      const hasLocaleWithoutVariation = enabledLanguages.some(
-        lang => lang.iso_639_1_code === localeWithoutVariation
-      );
-      const hasLocaleWithVariation = enabledLanguages.some(
-        lang => lang.iso_639_1_code === localeWithVariation
-      );
-
-      if (!hasLocaleWithVariation && !hasLocaleWithoutVariation) return;
-      const locale = hasLocaleWithVariation
-        ? localeWithVariation
-        : localeWithoutVariation;
+      const code = normalizeWidgetLocale(localeWithVariation);
+      const match = candidate =>
+        enabledLanguages.find(
+          lang => lang.iso_639_1_code.toLowerCase() === candidate
+        )?.iso_639_1_code;
+      const locale = match(code.toLowerCase()) || match(code.split('_')[0]);
+      if (!locale) return;
       const i18n = this.$root.$i18n;
       this.requestedLocale = locale;
       if (!i18n.availableLocales.includes(locale)) {

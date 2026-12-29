@@ -7,6 +7,8 @@ class Api::V1::Accounts::InboxesController < Api::V1::Accounts::BaseController
   before_action :check_authorization, except: [:show, :health]
   before_action :validate_whatsapp_cloud_channel, only: [:health]
 
+  after_action :broadcast_widget_settings, only: [:update, :avatar, :set_agent_bot]
+
   def index
     @inboxes = policy_scope(Current.account.inboxes.order_by_name.includes(:channel, { avatar_attachment: [:blob] }))
   end
@@ -88,6 +90,12 @@ class Api::V1::Accounts::InboxesController < Api::V1::Accounts::BaseController
   end
 
   private
+
+  def broadcast_widget_settings
+    return unless response.successful? && @inbox.web_widget?
+
+    ActionCable.server.broadcast(Widget::InboxSettings.stream(@inbox.id), Widget::InboxSettings.event(@inbox.reload))
+  end
 
   def fetch_inbox
     @inbox = Current.account.inboxes.find(params[:id])

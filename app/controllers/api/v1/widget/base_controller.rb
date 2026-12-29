@@ -23,12 +23,25 @@ class Api::V1::Widget::BaseController < ApplicationController
     @conversation = display_id.present? ? conversations.find_by!(display_id: display_id) : conversations.last
   end
 
+  # The caller holds the contact-inbox lock. Verified sessions can share a
+  # contact across devices, so serialize the lookup on that contact as well.
+  def single_conversation
+    return unless inbox.lock_to_single_conversation?
+
+    @contact.lock! if @contact_inbox.hmac_verified?
+    conversations.reorder(last_activity_at: :desc, id: :desc).first
+  end
+
+  def reply_blocked?
+    inbox.lock_to_single_conversation? && !inbox.allow_messages_after_resolved? && @conversation&.resolved?
+  end
+
   def create_conversation
     ::Conversation.create!(conversation_params)
   end
 
   def inbox
-    @inbox ||= ::Inbox.find_by(id: auth_token_params[:inbox_id])
+    @web_widget.inbox
   end
 
   def conversation_params

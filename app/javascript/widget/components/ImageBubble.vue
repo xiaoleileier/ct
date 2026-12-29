@@ -26,7 +26,7 @@ export default {
         loading="lazy"
         decoding="async"
         :src="thumb"
-        alt="Picture message"
+        :alt="$t('ATTACHMENTS.image.CONTENT')"
         @error="onImgError"
       />
       <span class="time">{{ readableTime }}</span>

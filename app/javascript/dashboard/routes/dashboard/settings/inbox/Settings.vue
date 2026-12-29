@@ -219,6 +219,7 @@ export default {
     },
     canLocktoSingleConversation() {
       return (
+        this.isAWebWidgetInbox ||
         this.isASmsInbox ||
         this.isAWhatsAppChannel ||
         this.isAFacebookInbox ||

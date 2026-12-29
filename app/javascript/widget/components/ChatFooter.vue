@@ -37,9 +37,10 @@ export default {
       isWidgetStyleFlat: 'appConfig/isWidgetStyleFlat',
     }),
     isChinese() {
-      const locale =
-        window.chatwootWebChannel?.locale || navigator.language || '';
-      return locale.toLowerCase().startsWith('zh');
+      return this.$i18n.locale.startsWith('zh');
+    },
+    singleConversation() {
+      return window.chatwootWebChannel.lockToSingleConversation;
     },
     hotQuestions() {
       return hotQuestions(this.isChinese);
@@ -177,7 +178,14 @@ export default {
     />
   </footer>
   <div v-else>
+    <p
+      v-if="singleConversation"
+      class="p-3 text-center text-sm text-n-slate-11"
+    >
+      {{ $t('HISTORY.RESOLVED') }}
+    </p>
     <CustomButton
+      v-else
       class="font-medium"
       block
       :bg-color="widgetColor"

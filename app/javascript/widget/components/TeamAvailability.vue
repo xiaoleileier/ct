@@ -5,6 +5,7 @@ import AvailabilityContainer from 'widget/components/Availability/AvailabilityCo
 
 const props = defineProps({
   availableAgents: { type: Array, default: () => [] },
+  canStart: { type: Boolean, default: true },
   disabled: { type: Boolean, default: false },
   hasConversation: { type: Boolean, default: false },
 });
@@ -28,6 +29,7 @@ const startConversation = () => {
     <AvailabilityContainer :agents="availableAgents" show-header show-avatars />
 
     <button
+      v-if="canStart"
       class="inline-flex items-center gap-1 font-medium text-n-slate-12"
       :disabled="disabled"
       @click="startConversation"

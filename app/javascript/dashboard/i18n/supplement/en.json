@@ -1,0 +1,136 @@
+{
+  "zh_CN": {
+    "ATTRIBUTES_MGMT": {
+      "ATTRIBUTE_TYPES": {
+        "DATE": "日期"
+      }
+    },
+    "AUDIT_LOGS": {
+      "LIST": {
+        "TABLE_HEADER": {
+          "ACTIVITY": "用户",
+          "TIME": "操作"
+        }
+      }
+    },
+    "AUTOMATION": {
+      "EVENTS": {
+        "CONVERSATION_RESOLVED": "对话已解决"
+      },
+      "MESSAGE_TYPES": {
+        "INCOMING": "收到的消息",
+        "OUTGOING": "发出的消息"
+      },
+      "ATTRIBUTES": {
+        "EMAIL": "邮箱"
+      }
+    },
+    "MERGE_CONTACTS": {
+      "DROPDOWN_ITEM": {
+        "ID": "（编号：{identifier}）"
+      }
+    },
+    "CONTACTS_LAYOUT": {
+      "SIDEBAR": {
+        "NOTES": {
+          "ADD_NOTE": "添加联系人备注",
+          "CONVERSATION_EMPTY_STATE": "暂无备注。点击「添加备注」即可创建。"
+        }
+      }
+    },
+    "CONVERSATION": {
+      "FEEDBACK_TITLE": "反馈",
+      "REPLYBOX": {
+        "QUOTED_REPLY": {
+          "ENABLE_TOOLTIP": "包含引用的邮件往来",
+          "DISABLE_TOOLTIP": "不包含引用的邮件往来",
+          "REMOVE_PREVIEW": "移除引用的邮件往来",
+          "COLLAPSE": "收起预览",
+          "EXPAND": "展开预览"
+        }
+      },
+      "SIDEBAR": {
+        "COPILOT": "智能助手"
+      }
+    },
+    "CONVERSATION_SIDEBAR": {
+      "ACCORDION": {
+        "SHOPIFY_ORDERS": "Shopify 订单"
+      },
+      "SHOPIFY": {
+        "ORDER_ID": "订单 #{id}",
+        "ERROR": "加载订单失败",
+        "NO_SHOPIFY_ORDERS": "未找到订单",
+        "FINANCIAL_STATUS": {
+          "AUTHORIZED": "已授权",
+          "PARTIALLY_PAID": "部分付款",
+          "PAID": "已付款",
+          "PARTIALLY_REFUNDED": "部分退款",
+          "REFUNDED": "已退款",
+          "VOIDED": "已作废"
+        },
+        "FULFILLMENT_STATUS": {
+          "FULFILLED": "已发货",
+          "PARTIALLY_FULFILLED": "部分发货",
+          "UNFULFILLED": "未发货"
+        }
+      }
+    },
+    "GENERAL": {
+      "BETA_DESCRIPTION": "此功能仍在测试中，后续可能会调整。"
+    },
+    "INBOX_MGMT": {
+      "SETTINGS_POPUP": {
+        "ALLOWED_DOMAINS": {
+          "TITLE": "允许嵌入的域名",
+          "SUBTITLE": "多个域名请用英文逗号分隔，支持通配符。留空表示允许所有域名。",
+          "PLACEHOLDER": "例如：*.chatwoot.dev, chatwoot.com"
+        }
+      }
+    },
+    "PROFILE_SETTINGS": {
+      "FORM": {
+        "SECURITY_SECTION": {
+          "NOTE": "管理账户的其他安全功能。",
+          "MFA_BUTTON": "管理双重身份验证"
+        }
+      }
+    },
+    "LOGIN": {
+      "EMAIL": {
+        "LABEL": "邮箱"
+      },
+      "SAML": {
+        "LABEL": "使用单点登录",
+        "TITLE": "单点登录（SSO）",
+        "SUBTITLE": "输入工作邮箱以访问你的组织",
+        "BACK_TO_LOGIN": "使用密码登录",
+        "WORK_EMAIL": {
+          "LABEL": "工作邮箱",
+          "PLACEHOLDER": "请输入工作邮箱"
+        },
+        "SUBMIT": "继续单点登录",
+        "API": {
+          "ERROR_MESSAGE": "单点登录失败，请检查登录信息后重试。"
+        }
+      }
+    },
+    "RESET_PASSWORD": {
+      "EMAIL": {
+        "LABEL": "邮箱"
+      }
+    },
+    "REGISTER": {
+      "PASSWORD": {
+        "REQUIREMENTS_LENGTH": "至少 6 个字符",
+        "REQUIREMENTS_UPPERCASE": "至少包含一个大写字母",
+        "REQUIREMENTS_LOWERCASE": "至少包含一个小写字母",
+        "REQUIREMENTS_NUMBER": "至少包含一个数字",
+        "REQUIREMENTS_SPECIAL": "至少包含一个特殊字符"
+      },
+      "API": {
+        "SUCCESS_MESSAGE": "注册成功"
+      }
+    }
+  }
+}

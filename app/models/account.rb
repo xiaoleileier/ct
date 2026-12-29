@@ -128,6 +128,7 @@ class Account < ApplicationRecord
   scope :with_auto_resolve, -> { where("(settings ->> 'auto_resolve_after')::int IS NOT NULL") }
 
   before_validation :validate_limit_keys
+  after_create { Account::DefaultCustomAttributes.create_missing([id]) }
   after_create_commit :notify_creation
   after_destroy :remove_account_sequences
 

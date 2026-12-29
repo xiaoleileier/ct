@@ -22,12 +22,18 @@ class Api::V1::Widget::ConversationsController < Api::V1::Widget::BaseController
       key = permitted_params.dig(:message, :echo_id).to_s
       source_id = "widget-create:#{key}" if key.match?(/\A[a-zA-Z0-9_-]{8,64}\z/)
       if source_id
-        @conversation = @contact_inbox.conversations.joins(:messages).find_by(messages: { source_id: source_id })
+        @conversation = conversations.joins(:messages).find_by(messages: { source_id: source_id })
         next if @conversation
       end
 
-      process_update_contact
-      @conversation = create_conversation
+      @conversation = single_conversation
+      if @conversation
+        @conversation.lock!
+        next head :forbidden if reply_blocked?
+      else
+        process_update_contact
+        @conversation = create_conversation
+      end
       conversation.messages.create!(message_params.merge(source_id: source_id))
       conversation.reload
     end

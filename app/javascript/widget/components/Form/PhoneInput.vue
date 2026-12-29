@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, useTemplateRef, nextTick, unref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import countriesList from 'shared/constants/countries.js';
 import FluentIcon from 'shared/components/FluentIcon/Index.vue';
 import {
@@ -28,8 +29,24 @@ const searchbarRef = useTemplateRef('searchbarRef');
 
 const placeholder = computed(() => context?.attrs?.placeholder || '');
 const hasErrorInPhoneInput = computed(() => context?.state?.invalid);
+const { t, locale } = useI18n();
+const localizedCountries = computed(() => {
+  if (!locale.value.startsWith('zh') || !Intl.DisplayNames)
+    return countriesList;
+  const regions = new Intl.DisplayNames(locale.value.replace('_', '-'), {
+    type: 'region',
+  });
+  return countriesList.map(country => ({
+    ...country,
+    localizedName: regions.of(country.id),
+  }));
+});
 const dropdownFirstItemName = computed(() =>
-  activeCountryCode.value ? 'Clear selection' : 'Select Country'
+  t(
+    activeCountryCode.value
+      ? 'ACCESSIBILITY.CLEAR_COUNTRY'
+      : 'ACCESSIBILITY.SELECT_COUNTRY'
+  )
 );
 const countries = computed(() => [
   {
@@ -38,7 +55,7 @@ const countries = computed(() => [
     emoji: '',
     id: '',
   },
-  ...countriesList,
+  ...localizedCountries.value,
 ]);
 
 const items = computed(() => {
@@ -46,6 +63,7 @@ const items = computed(() => {
     const { name, dial_code, id } = country;
     const search = searchCountry.value.toLowerCase();
     return (
+      country.localizedName?.includes(search) ||
       name.toLowerCase().includes(search) ||
       dial_code.toLowerCase().includes(search) ||
       id.toLowerCase().includes(search)
@@ -234,7 +252,7 @@ function onSelect() {
           country.emoji
         }}</span>
         <span class="text-sm leading-5 truncate">
-          {{ country.name }}
+          {{ country.localizedName || country.name }}
         </span>
         <span class="ml-2 text-xs">{{ country.dial_code }}</span>
       </div>

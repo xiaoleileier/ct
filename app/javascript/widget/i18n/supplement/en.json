@@ -1,0 +1,44 @@
+{
+  "zh_CN": {
+    "ACCESSIBILITY": {
+      "TYPING": "客服正在输入",
+      "SELECT_COUNTRY": "选择国家或地区",
+      "CLEAR_COUNTRY": "清除选择"
+    },
+    "NAV": {
+      "HOME": "首页",
+      "MESSAGES": "消息",
+      "HELP": "帮助",
+      "SOUND": "消息提示音"
+    },
+    "TELEGRAM_REMINDER": {
+      "TITLE": "保持联系",
+      "DESCRIPTION": "等待回复时，您可以加入我们的 Telegram 群组，及时获取服务通知。您也可以留在这里继续等待。",
+      "JOIN": "加入 Telegram 官方群 / 频道",
+      "STAY": "继续等待",
+      "CLOSE": "关闭对话"
+    },
+    "CREATE_FAILED": "暂时无法确认消息是否送达，请先查看历史对话再重试。",
+    "PROFILE": {
+      "masked_email": "登录邮箱",
+      "plan": "当前套餐",
+      "balance": "账户余额",
+      "used_traffic": "已用流量",
+      "total_traffic": "总流量",
+      "remaining_traffic": "剩余流量",
+      "traffic_percent": "流量使用率（%）",
+      "expire_time": "到期时间",
+      "account_status": "账号状态",
+      "site_name": "所属站点",
+      "TITLE": "我的账户",
+      "REFRESH": "刷新账户信息",
+      "last_sync_at": "最后同步时间",
+      "stale": "暂时无法刷新，当前显示缓存数据"
+    },
+    "HISTORY": {
+      "MORE": "查看更早的对话",
+      "RESOLVED": "已解决",
+      "ACTIVE": "进行中"
+    }
+  }
+}

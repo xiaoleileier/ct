@@ -16,6 +16,12 @@ services:
       - NODE_ENV=production
       - RAILS_ENV=production
       - INSTALLATION_ENV=docker
+    healthcheck:
+      test: ["CMD", "ruby", "-rsocket", "-e", "TCPSocket.new('127.0.0.1', 3000).close"]
+      interval: 5s
+      timeout: 3s
+      start_period: 2m
+      retries: 12
     entrypoint: docker/entrypoints/rails.sh
     command: ['bundle', 'exec', 'rails', 's', '-p', '3000', '-b', '0.0.0.0']
     restart: always
@@ -23,8 +29,8 @@ services:
   sidekiq:
     <<: *base
     depends_on:
-      - postgres
-      - redis
+      rails:
+        condition: service_healthy
     environment:
       - NODE_ENV=production
       - RAILS_ENV=production

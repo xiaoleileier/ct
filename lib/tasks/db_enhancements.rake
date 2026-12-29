@@ -13,6 +13,21 @@ end
 # Since the assumption is migrations are only run after schema load from a point x, this could lead to things breaking.
 # ref: https://github.com/rails/rails/blob/main/activerecord/lib/active_record/railties/databases.rake#L356
 db_namespace = namespace :db do
+  desc 'Apply pending migrations to an existing installation before starting the web server'
+  task upgrade_if_pending: :environment do
+    connection = ActiveRecord::Base.connection
+    unless connection.table_exists?('accounts') && connection.table_exists?('schema_migrations')
+      abort 'Database is not initialized. Check the database settings and run db:chatwoot_prepare for a new installation.'
+    end
+
+    if connection.migration_context.needs_migration?
+      puts 'Applying pending database migrations...'
+      db_namespace['migrate'].invoke
+    else
+      puts 'Database is up to date.'
+    end
+  end
+
   desc 'Runs setup if database does not exist, or runs migrations if it does'
   task chatwoot_prepare: :load_config do
     ActiveRecord::Base.configurations.configs_for(env_name: Rails.env).each do |db_config|

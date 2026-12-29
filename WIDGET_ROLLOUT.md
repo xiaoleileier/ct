@@ -2,6 +2,14 @@
 
 这份清单用于测试环境验收。代码改动不会自动部署，也不会自动调用 Telegram 注册接口。
 
+## Docker 数据库升级
+
+生产环境使用仓库的 `docker/entrypoints/rails.sh` 和默认 Rails 启动命令时，已有数据库会自动执行待处理的迁移。升级前备份数据库。首次安装需手动运行 `docker compose -f docker-compose.production.yaml run --rm rails bundle exec rails db:chatwoot_prepare`。自动升级失败时 Web 不启动；先检查日志和数据库，修复后重启，不要直接跳过失败的迁移。
+
+在生产目录的 `.env` 中设置 `COMPOSE_FILE=docker-compose.production.yaml` 后，先用 `docker compose config --images` 核对镜像，确认项目名和数据卷与原部署一致，再执行 `docker compose pull` 和 `docker compose up -d`。不要覆盖现有的数据库连接、密码或卷配置。
+
+生产 Compose 模板让 Sidekiq 等 Web 监听端口后启动。已有部署需同步 Compose 配置才有此等待行为；启动顺序不会暂停已运行的旧进程。多副本或独立迁移任务可设 `AUTO_MIGRATE=false`，由发布流程在启动服务前统一执行迁移。
+
 ## 发布顺序
 
 1. 先在测试环境准备项目要求的 Ruby、Bundler、Node、PostgreSQL、Redis，构建静态资源。Rails 与 Sidekiq 使用相同版本和环境变量。新任务带消息 ID，新广播任务带 `widget` 参数，先更新队列消费者，再更新 Web。回滚前排空新参数任务。不要把不同版本混用。

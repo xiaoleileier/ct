@@ -30,5 +30,17 @@ do
   sleep 2;
 done
 
+# Only the production web server runs upgrades, never consoles or maintenance commands.
+if [ "${RAILS_ENV:-}" = production ] && [ "${AUTO_MIGRATE:-true}" = true ]; then
+  case "$*" in
+    "bundle exec rails s"|"bundle exec rails s "*|"bundle exec rails server"|"bundle exec rails server "*)
+      bundle exec rails db:upgrade_if_pending || {
+        echo "Database upgrade failed; refusing to start Rails." >&2
+        exit 1
+      }
+      ;;
+  esac
+fi
+
 # Execute the main process of the container
 exec "$@"

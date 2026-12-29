@@ -45,7 +45,8 @@ to display a collection of resources in an HTML table.
           <% end %>
         </th>
       <% end %>
-      <% [existing_action?(collection_presenter.resource_name, :edit),
+      <% show_impersonate = collection_presenter.resource_name == 'user' %>
+      <% [show_impersonate, existing_action?(collection_presenter.resource_name, :edit),
           existing_action?(collection_presenter.resource_name, :destroy)].count(true).times do %>
         <th scope="col"></th>
       <% end %>
@@ -70,6 +71,15 @@ to display a collection of resources in an HTML table.
               </a>
             <% end -%>
           </td>
+        <% end %>
+
+        <% if show_impersonate %>
+          <td class="whitespace-nowrap"><%= link_to(
+            t('super_admin.users.impersonate_button'),
+            impersonate_super_admin_user_path(resource),
+            method: :post, target: '_blank', rel: 'noopener', class: 'button',
+            title: t('super_admin.users.impersonate_caution', name: resource.name)
+          ) if authorized_action? resource, :impersonate %></td>
         <% end %>
 
         <% if existing_action? collection_presenter.resource_name, :edit %>

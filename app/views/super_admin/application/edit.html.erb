@@ -13,9 +13,9 @@
     ) if accessible_action?(page.resource, :show) %>
     <%= link_to(
       t("administrate.actions.back", default: "返回"),
-      [namespace, page.resource_path.to_sym],
+      [namespace, page.resource.class],
       class: "button",
-    ) %>
+    ) if accessible_action?(page.resource, :index) %>
   </div>
 </header>
 

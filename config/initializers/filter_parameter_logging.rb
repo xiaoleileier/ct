@@ -11,3 +11,6 @@ filter_regex = /\A(?!.*\bwebsite_token\b).*token/i
 
 # Apply the regex for filtering
 Rails.application.config.filter_parameters += [filter_regex]
+
+# Keep temporary SSO credentials out of redirect logs.
+Rails.application.config.filter_redirect += ['sso_auth_token=']

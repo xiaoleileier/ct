@@ -14,6 +14,12 @@ class SuperAdmin::UsersController < SuperAdmin::ApplicationController
     end
   end
 
+  def impersonate
+    user = requested_resource
+    Rails.logger.info("SuperAdmin impersonation requested: admin_id=#{current_super_admin.id} user_id=#{user.id}")
+    redirect_to user.generate_sso_link_with_impersonation, status: :see_other, allow_other_host: true
+  end
+
   def update
     requested_resource.skip_reconfirmation! if resource_params[:confirmed_at].present?
     super

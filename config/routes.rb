@@ -586,6 +586,7 @@ Rails.application.routes.draw do
         post :reset_cache, on: :member
       end
       resources :users, only: [:index, :new, :create, :show, :edit, :update, :destroy] do
+        post :impersonate, on: :member
         delete :avatar, on: :member, action: :destroy_avatar
       end
 

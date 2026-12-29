@@ -179,6 +179,17 @@ class Account < ApplicationRecord
     ISO_639.find(account_locale)&.english_name&.downcase || 'english'
   end
 
+  def widget_load_mode
+    mode = settings&.dig('widget_load_mode')
+    %w[click realtime].include?(mode) ? mode : 'smart'
+  end
+
+  def cache_keys
+    keys = super
+    keys[:inbox] = [keys[:inbox], Channel::WebWidget::SCRIPT_VERSION, widget_load_mode].join(':')
+    keys
+  end
+
   def custom_hot_questions
     val = settings['widget_hot_questions']
     if val.is_a?(Array)

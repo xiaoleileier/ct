@@ -10,7 +10,9 @@ class WidgetSdkCache
     status, headers, body = @app.call(env)
     if [200, 206, 304].include?(status)
       headers.delete('Cache-Control')
-      headers['cache-control'] = 'public, max-age=300, must-revalidate'
+      # Legacy snippets never rotate their URL. Keep browser and shared cache lifetimes short.
+      ttl = env['QUERY_STRING'].to_s.match?(/(?:\A|&)v=\d+(?:&|\z)/) ? 300 : 60
+      headers['cache-control'] = "public, max-age=#{ttl}, must-revalidate"
     end
     [status, headers, body]
   end

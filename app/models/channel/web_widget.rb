@@ -31,6 +31,8 @@ class Channel::WebWidget < ApplicationRecord
   include FlagShihTzu
 
   self.table_name = 'channel_web_widgets'
+  # The dashboard stores the generated embed script with the inbox in IndexedDB.
+  SCRIPT_VERSION = Digest::SHA256.file(__FILE__).hexdigest[0, 16].freeze
   EDITABLE_ATTRS = [:website_url, :widget_color, :welcome_title, :welcome_tagline, :reply_time, :pre_chat_form_enabled,
                     :continuity_via_email, :hmac_mandatory, :allowed_domains,
                     { pre_chat_form_options: [:pre_chat_message, :require_email,
@@ -61,8 +63,7 @@ class Channel::WebWidget < ApplicationRecord
   end
 
   def web_widget_script
-    mode = inbox.account.settings&.dig('widget_load_mode')
-    mode = 'smart' unless %w[click realtime].include?(mode)
+    mode = inbox.account.widget_load_mode
     "
     <script>
       (function(d,t) {

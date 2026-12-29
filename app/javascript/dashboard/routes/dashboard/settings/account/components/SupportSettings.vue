@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue';
 import axios from 'axios';
 import { useI18n } from 'vue-i18n';
-import en from './en.json';
+import messages from './en.json';
 
 const props = defineProps({
   accountId: { type: [String, Number], required: true },
@@ -10,7 +10,7 @@ const props = defineProps({
 const mode = defineModel('mode', { type: String, required: true });
 const fields = defineModel('fields', { type: Array, required: true });
 const { t } = useI18n({
-  messages: { en },
+  messages,
   fallbackLocale: 'en',
   useScope: 'local',
 });
@@ -89,7 +89,7 @@ async function refresh() {
     <fieldset class="grid grid-cols-2 gap-2">
       <legend class="mb-2">{{ t('profile') }}</legend>
       <label
-        v-for="key in Object.keys(en.fields)"
+        v-for="key in Object.keys(messages.en.fields)"
         :key="key"
         class="flex items-center gap-2"
       >
@@ -125,7 +125,7 @@ async function refresh() {
       <h4 class="font-medium">{{ row.name }}</h4>
       <dl class="grid grid-cols-2 gap-1">
         <div
-          v-for="key in Object.keys(en.counts)"
+          v-for="key in Object.keys(messages.en.counts)"
           :key="key"
           class="flex justify-between gap-2"
         >

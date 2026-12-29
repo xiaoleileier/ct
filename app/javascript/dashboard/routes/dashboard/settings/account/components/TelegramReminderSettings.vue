@@ -1,11 +1,11 @@
 <script setup>
 import { useI18n } from 'vue-i18n';
-import en from './en.json';
+import messages from './en.json';
 
 const settings = defineModel('settings', { type: Object, required: true });
 const url = defineModel('url', { type: String, required: true });
 const { t } = useI18n({
-  messages: { en },
+  messages,
   fallbackLocale: 'en',
   useScope: 'local',
 });

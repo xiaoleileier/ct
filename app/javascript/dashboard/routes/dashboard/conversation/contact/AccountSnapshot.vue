@@ -2,14 +2,14 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import axios from 'axios';
 import { useI18n } from 'vue-i18n';
-import en from '../../settings/account/components/en.json';
+import messages from '../../settings/account/components/en.json';
 
 const props = defineProps({
   accountId: { type: [String, Number], required: true },
   conversationId: { type: [String, Number], required: true },
 });
 const { t } = useI18n({
-  messages: { en },
+  messages,
   fallbackLocale: 'en',
   useScope: 'local',
 });
@@ -47,7 +47,7 @@ onUnmounted(() => controller.abort());
         :key="key"
         class="flex flex-wrap justify-between gap-1"
       >
-        <dt>{{ t(key in en.fields ? `fields.${key}` : key) }}</dt>
+        <dt>{{ t(key in messages.en.fields ? `fields.${key}` : key) }}</dt>
         <dd v-if="key !== 'stale'" class="break-all">{{ value }}</dd>
       </div>
     </dl>

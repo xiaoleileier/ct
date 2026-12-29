@@ -1,4 +1,6 @@
 <script>
+import { useI18n } from 'vue-i18n';
+import messages from './components/en.json';
 import { useVuelidate } from '@vuelidate/core';
 import { required } from '@vuelidate/validators';
 import { mapGetters } from 'vuex';
@@ -44,8 +46,9 @@ export default {
     const { enabledLanguages } = useConfig();
     const { accountId } = useAccount();
     const v$ = useVuelidate();
+    const { t: supportT } = useI18n({ messages, useScope: 'local', fallbackLocale: 'en' });
 
-    return { updateUISettings, uiSettings, v$, enabledLanguages, accountId };
+    return { updateUISettings, uiSettings, v$, enabledLanguages, accountId, supportT };
   },
   data() {
     return {
@@ -564,11 +567,10 @@ export default {
             class="font-medium text-n-slate-12 mb-2 flex items-center gap-1.5 text-sm"
           >
             <span>💡</span>
-            <span>配置说明指南</span>
+            <span>{{ supportT('relay.guide') }}</span>
           </div>
           <ol class="list-decimal list-inside space-y-1.5">
             <li>
-              <b>创建机器人并获取 Token</b>：在 Telegram 中与
               <a
                 href="https://t.me/BotFather"
                 target="_blank"
@@ -577,22 +579,12 @@ export default {
               >
                 @BotFather
               </a>
-              对话，发送 <code>/newbot</code> 按照提示创建机器人，复制生成的 HTTP API Token，填入下方的「Bot Token」。
+              {{ supportT('relay.create') }}
             </li>
-            <li>
-              <b>开启群组 Topics 话题功能</b>：在 Telegram 创建或选择一个超级群组，点击群组右上角设置 ➔ 开启
-              <b>Topics（话题）</b> 功能。
-            </li>
-            <li>
-              <b>机器人进群并设为管理员</b>：将该机器人拉入超级群组中，在管理员设置中将其添加为管理员，并确保勾选
-              <b>Manage Topics（管理话题）</b> 权限。
-            </li>
-            <li>
-              <b>填写群组 ID 并激活</b>：将群组 ID（超级群组 ID 必须以 <code>-100</code> 开头）填入下方「群组 ID」，点击「保存 Telegram 配置」，再点击「一键激活 Webhook」。
-            </li>
-            <li>
-              <b>实用技巧</b>：话题顶部卡片自带「刷新数据」「解决并关闭」「标记已留资」「屏蔽/拉黑」快捷交互按钮；支持 <code>/assign</code> 转接客服、<code>/block</code> 屏蔽访客、<code>/bind</code> 绑定客服身份、<code>/del</code> 撤回消息。在 TG 中编辑消息会自动同步给网页端访客。
-            </li>
+            <li>{{ supportT('relay.enable') }}</li>
+            <li>{{ supportT('relay.grant') }}</li>
+            <li>{{ supportT('relay.save') }}</li>
+            <li>{{ supportT('relay.tips') }}</li>
           </ol>
         </div>
 
@@ -606,7 +598,7 @@ export default {
               <span class="flex items-center gap-1.5">
                 <span>🤖</span>
                 <span>{{
-                  $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.BOT_TOKEN.LABEL')
+                  supportT('relay.token')
                 }}</span>
               </span>
               <span class="text-xs text-n-slate-10">从 @BotFather 获取</span>
@@ -621,17 +613,17 @@ export default {
               "
             />
             <p class="text-xs text-n-slate-10 leading-normal">
-              {{ $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.BOT_TOKEN.HELP') }}
+              {{ supportT('relay.tokenHelp') }}
             </p>
           </div>
 
           <label class="grid gap-2 text-sm">
-            {{ $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.BINDINGS') }}
+            {{ supportT('relay.bindings') }}
             <textarea v-model="telegramRelayBindings" rows="3" />
           </label>
           <label class="flex items-center gap-2 text-sm">
             <input v-model="telegramSupportDigest" type="checkbox" />
-            {{ $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.DIGEST') }}
+            {{ supportT('relay.digest') }}
           </label>
           <!-- Group ID Input -->
           <div class="space-y-1.5">
@@ -641,7 +633,7 @@ export default {
               <span class="flex items-center gap-1.5">
                 <span>👥</span>
                 <span>{{
-                  $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.GROUP_ID.LABEL')
+                  supportT('relay.group')
                 }}</span>
               </span>
               <span class="text-xs text-n-slate-10">以 -100 开头</span>
@@ -655,7 +647,7 @@ export default {
               "
             />
             <p class="text-xs text-n-slate-10 leading-normal">
-              {{ $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.GROUP_ID.HELP') }}
+              {{ supportT('relay.groupHelp') }}
             </p>
           </div>
 
@@ -679,7 +671,7 @@ export default {
                 class="font-medium text-sm text-n-teal-11 flex items-center gap-1.5 pb-1 border-b border-n-weak"
               >
                 <span>🩺</span>
-                <span>Telegram 机器人体检报告 (Diagnostic Report)</span>
+                <span>{{ supportT('relay.report') }}</span>
               </div>
 
               <!-- Bot Status -->
@@ -745,10 +737,10 @@ export default {
                       {{ telegramRelayGroupInfo.is_forum ? '✅' : '❌' }}
                     </span>
                     <span v-if="telegramRelayGroupInfo.is_forum" class="text-n-slate-12">
-                      Topics 话题功能已开启 (Forum Supergroup)
+                      {{ supportT('relay.topics') }}
                     </span>
                     <span v-else class="text-n-ruby-11 font-medium">
-                      群组尚未开启话题！请点击群设置 ➔ 开启「Topics 话题功能」。
+                      {{ supportT('relay.disabled') }}
                     </span>
                   </div>
 
@@ -761,10 +753,10 @@ export default {
                       {{ telegramRelayGroupBotReady ? '✅' : '❌' }}
                     </span>
                     <span v-if="telegramRelayGroupBotReady" class="text-n-slate-12">
-                      机器人管理员权限已就绪 (包含 Manage Topics 话题管理权限)
+                      {{ supportT('relay.ready') }}
                     </span>
                     <span v-else class="text-n-ruby-11 font-medium">
-                      机器人权限不足！请在群管理中将机器人设为管理员并勾选「Manage Topics」。
+                      {{ supportT('relay.denied') }}
                     </span>
                   </div>
                 </div>
@@ -804,7 +796,7 @@ export default {
             <div v-else class="flex items-center gap-2">
               <span>❌</span>
               <span class="font-medium">
-                {{ telegramRelayStatus.error || '连接失败，请检查 Bot Token 是否正确' }}
+                {{ telegramRelayStatus.error || supportT('relay.failed') }}
               </span>
             </div>
           </div>

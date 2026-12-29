@@ -24,6 +24,11 @@ Rails.application.configure do
   config.public_file_server.headers = {
     'Cache-Control' => "public, max-age=#{1.year.to_i}"
   }
+  if config.public_file_server.enabled
+    require_relative '../../lib/widget_sdk_cache'
+    config.middleware.insert_before ActionDispatch::Static, WidgetSdkCache
+  end
+
   # Compress JavaScripts and CSS.
   # config.assets.js_compressor = :uglifier
   # config.assets.css_compressor = :sass

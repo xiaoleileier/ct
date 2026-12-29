@@ -78,7 +78,7 @@ class Channel::WebWidget < ApplicationRecord
         if (window.chatwootSDK && window.chatwootSDK.run) return start();
         function load(){
           var g=d.createElement(t),s=d.getElementsByTagName(t)[0];
-          g.src=BASE_URL+\"/packs/js/sdk.js\";
+          g.src=BASE_URL+\"/packs/js/sdk.js?v=\" + Math.floor(Date.now() / 300000);
           g.async = true;
           if (window.chatwootSettings.loadMode === 'realtime') g.fetchPriority = 'high';
           g.onerror=function(){

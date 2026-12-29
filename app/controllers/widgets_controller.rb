@@ -34,7 +34,7 @@ class WidgetsController < ActionController::Base
   end
 
   def set_contact
-    return if @auth_token_params[:source_id].nil?
+    return unless @auth_token_params[:inbox_id] == @web_widget.inbox.id && @auth_token_params[:source_id].present?
 
     @contact_inbox = ::ContactInbox.find_by(
       inbox_id: @web_widget.inbox.id,
@@ -47,6 +47,7 @@ class WidgetsController < ActionController::Base
   def build_contact
     return if @contact.present?
 
+    @new_widget_visitor = true
     @contact_inbox, @token = build_contact_inbox_with_token(@web_widget, additional_attributes)
     @contact = @contact_inbox.contact
   end

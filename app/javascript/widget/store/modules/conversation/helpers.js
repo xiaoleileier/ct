@@ -43,9 +43,14 @@ export const groupConversationBySender = conversationsForADate =>
     return { showAvatar, ...message };
   });
 
-export const findUndeliveredMessage = (messageInbox, { content }) =>
-  Object.values(messageInbox).filter(
-    message => message.content === content && message.status === 'in_progress'
+export const findUndeliveredMessage = (
+  messageInbox,
+  { content, source_id: sourceId }
+) =>
+  Object.values(messageInbox).filter(message =>
+    sourceId?.startsWith('widget:')
+      ? sourceId === `widget:${message.id}`
+      : message.content === content && message.status === 'in_progress'
   );
 
 export const getNonDeletedMessages = ({ messages }) => {

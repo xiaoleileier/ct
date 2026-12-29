@@ -1,18 +1,23 @@
-class Captain::Conversation::ResponseBuilderJob < ApplicationJob
+class Captain::Conversation::ResponseBuilderJob < MutexApplicationJob
   MAX_MESSAGE_LENGTH = 10_000
   retry_on ActiveStorage::FileNotFoundError, attempts: 3, wait: 2.seconds
   retry_on Faraday::BadRequestError, attempts: 3, wait: 2.seconds
 
-  def perform(conversation, assistant)
+  def perform(conversation, assistant, message_id = nil)
     @conversation = conversation
-    @inbox = conversation.inbox
     @assistant = assistant
 
     Current.executed_by = @assistant
 
-    ActiveRecord::Base.transaction do
-      generate_and_process_response
-    end
+    @trigger = public_chat.reorder(id: :desc).first
+    return unless @trigger&.incoming? && (!message_id || message_id == @trigger.id)
+    return unless eligible?
+
+    return defer_reply if typing?
+
+    with_lock("captain:reply:#{conversation.id}:#{@trigger.id}", 180) { generate_and_process_response }
+  rescue MutexApplicationJob::LockAcquisitionError
+    nil
   rescue StandardError => e
     raise e if e.is_a?(ActiveStorage::FileNotFoundError) || e.is_a?(Faraday::BadRequestError)
 
@@ -25,30 +30,80 @@ class Captain::Conversation::ResponseBuilderJob < ApplicationJob
 
   delegate :account, :inbox, to: :@conversation
 
+  def public_chat
+    @conversation.messages.where(private: false, message_type: [:incoming, :outgoing])
+                 .where("content_attributes ->> 'deleted' IS DISTINCT FROM 'true'")
+  end
+
+  def eligible?
+    @conversation.pending? && @conversation.inbox.captain_assistant == @assistant &&
+      public_chat.reorder(id: :desc).pick(:id) == @trigger.id
+  end
+
+  def typing?
+    Redis::Alfred.get("support:typing:#{@conversation.id}").present?
+  end
+
+  def defer_reply
+    self.class.set(wait: 9.seconds).perform_later(@conversation, @assistant, @trigger.id)
+  end
+
+  def publish
+    event = @conversation.with_lock do
+      next unless eligible?
+
+      if typing?
+        defer_reply
+        next
+      end
+      yield
+    end
+    Widget::SupportMetrics.record(inbox.id, event) if event
+    return unless event == 'replies'
+
+    Widget::SupportMetrics.record(inbox.id, 'latency_ms', ((Time.current - @trigger.created_at) * 1000).round)
+    Widget::SupportMetrics.record(inbox.id, 'measured_replies')
+  end
+
   def generate_and_process_response
-    @response = if captain_v2_enabled?
-                  Captain::Assistant::AgentRunnerService.new(assistant: @assistant, conversation: @conversation).generate_response(
-                    message_history: collect_previous_messages
-                  )
-                else
-                  Captain::Llm::AssistantChatService.new(assistant: @assistant).generate_response(
-                    message_history: collect_previous_messages
-                  )
-                end
+    @conversation.reload
+    return unless eligible?
 
-    return process_action('handoff') if handoff_requested?
+    @conversation.reload_contact
+    @policy = Captain::Conversation::ReplyPolicy.new(@conversation, @trigger)
+    return publish { handoff } if @policy.escalate?
 
-    create_messages
-    Rails.logger.info("[CAPTAIN][ResponseBuilderJob] Incrementing response usage for #{account.id}")
-    account.increment_response_usage
+    local = @policy.local_reply
+    @response = local ? { 'response' => local } : model_reply
+    publish do
+      next handoff if handoff_requested?
+
+      create_messages
+      account.increment_response_usage unless local
+      local ? 'local_replies' : 'replies'
+    end
+  end
+
+  def model_reply
+    history = collect_previous_messages
+    image = history.reverse.take_while { |message| message[:role] == 'user' }.any? do |message|
+      message[:content].is_a?(Array) && message[:content].any? { |part| part[:type] == 'image_url' }
+    end
+    if captain_v2_enabled? && !image
+      Captain::Assistant::AgentRunnerService.new(assistant: @assistant, conversation: @conversation).generate_response(
+        message_history: history
+      )
+    else
+      Captain::Llm::AssistantChatService.new(assistant: @assistant).generate_response(
+        message_history: history, contact: @policy.profile, inbox_id: inbox.id
+      )
+    end
   end
 
   def collect_previous_messages
-    @conversation
-      .messages
-      .where(message_type: [:incoming, :outgoing])
-      .where(private: false)
-      .map do |message|
+    messages = public_chat.where('id <= ?', @trigger.id).includes(:attachments).reorder(id: :desc).limit(24)
+    @previous_reply_id = public_chat.outgoing.maximum(:id).to_i
+    messages.reverse.map do |message|
       message_hash = {
         content: prepare_multimodal_message_content(message),
         role: determine_role(message)
@@ -66,69 +121,43 @@ class Captain::Conversation::ResponseBuilderJob < ApplicationJob
   end
 
   def prepare_multimodal_message_content(message)
+    if message.id <= @previous_reply_id
+      return message.content.to_s.truncate(1500).presence || '[Attachment]'
+    end
+
     Captain::OpenAiMessageBuilderService.new(message: message).generate_content
   end
 
   def handoff_requested?
-    # 1. User intent: if the latest user message requests human assistance
-    last_user_message = @conversation.messages.where(message_type: :incoming).last&.content.to_s.strip
-    if last_user_message.present? && last_user_message.length <= 20
-      return true if last_user_message =~ /(?:人工|真人|转人工|找客服|转客服)/i
-    end
+    return true if @response.blank?
 
-    return false if @response.blank?
+    value = @response['response'] || @response[:response] || @response['content'] || @response[:content]
+    return true unless value.is_a?(String)
 
-    resp = @response['response'] || @response[:response] || @response['content'] || @response[:content] || @response.to_s
-    resp_str = resp.to_s.strip
+    text = value.strip
+    return true if text.match?(/\A(?:```(?:json)?\s*)?[\[{]|["']reasoning["']\s*:/i)
 
-    # 2. Model intent: covers standard token and any LLM (DeepSeek, GPT-4o, Claude, Qwen, GLM, etc.) natural language handoff replies
-    resp_str == 'conversation_handoff' ||
-      resp_str.include?('conversation_handoff') ||
-      resp_str =~ /(?:转接人工|转人工|为您转接|转给人工|排队等待中|专属客服|联系人工|转交人工|切换人工|接入人工|客服代表为您)/i
+    text.blank? || text.match?(/conversation_handoff|转接人工|转人工|为您转接|转给人工|排队等待中|转交人工|切换人工|接入人工|无法确认答案|无法回答/i) ||
+      public_chat.outgoing.where(sender: @assistant).reorder(id: :desc).limit(2).pluck(:content) == [text, text]
   end
 
-  def process_action(action)
-    case action
-    when 'handoff'
-      I18n.with_locale(@assistant.account.locale) do
-        create_handoff_message
-        @conversation.bot_handoff!
-      end
+  def handoff
+    I18n.with_locale(account.locale) do
+      text = @assistant.config['handoff_message'].presence || I18n.t('conversations.captain.handoff')
+      create_outgoing_message(text, handoff: true)
+      @conversation.messages.create!(message_type: :outgoing, private: true, account: account, inbox: inbox,
+                                     sender: @assistant, content: @policy.summary)
+      @conversation.bot_handoff!
     end
-  end
-
-  def create_handoff_message
-    custom_msg = nil
-    if @response.present?
-      resp = @response['response'] || @response[:response] || @response['content'] || @response[:content] || @response.to_s
-      resp_str = resp.to_s.strip
-      if resp_str != 'conversation_handoff' && !resp_str.include?('conversation_handoff') && resp_str.present? && !resp_str.include?('"response"')
-        custom_msg = resp_str
-      end
-    end
-
-    msg = @assistant.config['handoff_message'].presence || custom_msg || I18n.t('conversations.captain.handoff', default: '正在转接人工客服以获得进一步协助。')
-    create_outgoing_message(msg)
+    'handoffs'
   end
 
   def create_messages
     content = @response['response'] || @response[:response] || @response['content'] || @response[:content]
 
-    # Defensive parsing: if content is still a JSON string or markdown block
-    if content.to_s.include?('"response"') || content.to_s.include?('"reasoning"') || content.to_s.start_with?('```')
-      clean_str = content.to_s.gsub(/\A```(?:json)?\s*/i, '').gsub(/\s*```\z/, '').strip
-      begin
-        parsed = JSON.parse(clean_str)
-        content = parsed['response'] || parsed['result'] || parsed['content'] || clean_str if parsed.is_a?(Hash)
-      rescue JSON::ParserError
-        if clean_str =~ /"response"\s*:\s*"((?:[^"\\]|\\.)*)"/m
-          content = $1.gsub(/\\"/, '"').gsub(/\\n/, "\n").gsub(/\\\\/, '\\')
-        end
-      end
-    end
-
     agent_name = @response['agent_name'] || @response[:agent_name]
     validate_message_content!(content)
+    content = content.to_s.truncate(MAX_MESSAGE_LENGTH)
     create_outgoing_message(content, agent_name: agent_name)
   end
 
@@ -136,7 +165,7 @@ class Captain::Conversation::ResponseBuilderJob < ApplicationJob
     raise ArgumentError, 'Message content cannot be blank' if content.blank?
   end
 
-  def create_outgoing_message(message_content, agent_name: nil)
+  def create_outgoing_message(message_content, agent_name: nil, handoff: false)
     additional_attrs = {}
     additional_attrs[:agent_name] = agent_name if agent_name.present?
 
@@ -146,13 +175,14 @@ class Captain::Conversation::ResponseBuilderJob < ApplicationJob
       inbox_id: inbox.id,
       sender: @assistant,
       content: message_content,
+      content_attributes: handoff ? { captain_handoff: true } : {},
       additional_attributes: additional_attrs
     )
   end
 
   def handle_error(error)
     log_error(error)
-    process_action('handoff')
+    publish { handoff } if @policy
     true
   end
 
@@ -161,6 +191,6 @@ class Captain::Conversation::ResponseBuilderJob < ApplicationJob
   end
 
   def captain_v2_enabled?
-    return account.feature_enabled?('captain_integration_v2')
+    account.feature_enabled?('captain_integration_v2')
   end
 end

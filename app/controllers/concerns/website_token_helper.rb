@@ -11,6 +11,8 @@ module WebsiteTokenHelper
   end
 
   def set_contact
+    raise ActiveRecord::RecordNotFound unless auth_token_params[:inbox_id] == @web_widget.inbox.id
+
     @contact_inbox = @web_widget.inbox.contact_inboxes.find_by(
       source_id: auth_token_params[:source_id]
     )

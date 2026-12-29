@@ -1,4 +1,5 @@
 <script>
+import { hotQuestions } from '../helpers/hotQuestions';
 import { mapActions, mapGetters } from 'vuex';
 import { getContrastingTextColor } from '@chatwoot/utils';
 import CustomButton from 'shared/components/Button.vue';
@@ -41,27 +42,7 @@ export default {
       return locale.toLowerCase().startsWith('zh');
     },
     hotQuestions() {
-      const settingsQuestions = window.chatwootSettings?.hotQuestions;
-      if (Array.isArray(settingsQuestions) && settingsQuestions.length > 0) {
-        return settingsQuestions;
-      }
-      const channelQuestions = window.chatwootWebChannel?.hotQuestions;
-      if (Array.isArray(channelQuestions) && channelQuestions.length > 0) {
-        return channelQuestions;
-      }
-      return this.isChinese
-        ? [
-            '节点无法连接排查',
-            '客户端配置订阅教程',
-            '续费与流量到账查询',
-            '转接人工客服',
-          ]
-        : [
-            'Node Connection Troubleshoot',
-            'Client Subscription Setup',
-            'Renewal & Traffic Balance',
-            'Talk to an Agent',
-          ];
+      return hotQuestions(this.isChinese);
     },
     textColor() {
       return getContrastingTextColor(this.widgetColor);
@@ -82,6 +63,9 @@ export default {
         this.inReplyTo && (this.inReplyTo.content || this.inReplyTo.attachments)
       );
     },
+  },
+  beforeUnmount() {
+    emitter.off(BUS_EVENTS.TOGGLE_REPLY_TO_MESSAGE, this.toggleReplyTo);
   },
   mounted() {
     emitter.on(BUS_EVENTS.TOGGLE_REPLY_TO_MESSAGE, this.toggleReplyTo);
@@ -128,7 +112,7 @@ export default {
             type: 'success',
           });
         } catch (error) {
-          emitter.$emit(BUS_EVENTS.SHOW_ALERT, {
+          emitter.emit(BUS_EVENTS.SHOW_ALERT, {
             message: this.$t('EMAIL_TRANSCRIPT.SEND_EMAIL_ERROR'),
           });
         }

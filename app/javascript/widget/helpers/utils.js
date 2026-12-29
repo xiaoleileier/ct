@@ -16,6 +16,7 @@ export const IFrameHelper = {
   isIFrame: () => window.self !== window.top,
   sendMessage,
   isAValidEvent: e => {
+    if (window.parent !== window && e.source !== window.parent) return false;
     const isDataAString = typeof e.data === 'string';
     return isDataAString && e.data.indexOf(WOOT_PREFIX) === 0;
   },

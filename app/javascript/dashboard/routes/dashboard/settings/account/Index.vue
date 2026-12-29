@@ -18,10 +18,15 @@ import AccountDelete from './components/AccountDelete.vue';
 import AutoResolve from './components/AutoResolve.vue';
 import AudioTranscription from './components/AudioTranscription.vue';
 import SectionLayout from './components/SectionLayout.vue';
+import TelegramReminderSettings from './components/TelegramReminderSettings.vue';
+import { reminderDefaults } from 'shared/constants/telegramReminder';
+import SupportSettings from './components/SupportSettings.vue';
 import Switch from 'next/switch/Switch.vue';
 
 export default {
   components: {
+    SupportSettings,
+    TelegramReminderSettings,
     BaseSettingsHeader,
     NextButton,
     AccountId,
@@ -51,9 +56,13 @@ export default {
       supportEmail: '',
       features: {},
       telegramRelayEnabled: false,
+      telegramRelayConfigured: false,
+      telegramRelayBindings: null,
+      telegramSupportDigest: false,
       telegramRelayBotToken: '',
       telegramRelayGroupId: '',
       telegramGroupUrl: '',
+      telegramReminder: { ...reminderDefaults },
       isSavingTelegramRelay: false,
       isSettingUpTelegramWebhook: false,
       isTestingTelegramConnection: false,
@@ -61,6 +70,8 @@ export default {
       telegramRelayStatus: null,
       hasAutoTestedTelegram: false,
       widgetHotQuestions: '',
+      widgetLoadMode: 'smart',
+      widgetProfileFields: [],
       isSavingHotQuestions: false,
     };
   },
@@ -155,8 +166,12 @@ export default {
       handler(account) {
         if (account && account.id) {
           const s = account.settings || {};
-          if (!this.telegramRelayBotToken && s.telegram_relay_bot_token) {
-            this.telegramRelayBotToken = s.telegram_relay_bot_token;
+          this.telegramRelayConfigured = !!s.telegram_relay_configured;
+          if (this.telegramRelayBindings === null && s.telegram_relay_configured !== undefined) {
+            this.telegramRelayBindings = s.telegram_relay_bindings || '';
+            this.telegramSupportDigest = !!s.telegram_support_digest;
+            this.telegramGroupUrl = s.telegram_group_url || '';
+            this.telegramReminder = { ...reminderDefaults, ...s.telegram_reminder };
           }
           if (!this.telegramRelayGroupId && s.telegram_relay_group_id) {
             this.telegramRelayGroupId = s.telegram_relay_group_id;
@@ -169,7 +184,7 @@ export default {
             this.widgetHotQuestions = Array.isArray(hq) ? hq.join('\n') : String(hq);
           }
           if (
-            this.telegramRelayBotToken &&
+            this.telegramRelayConfigured &&
             !this.hasAutoTestedTelegram &&
             !this.telegramRelayStatus
           ) {
@@ -208,9 +223,14 @@ export default {
         this.features = features;
 
         const s = settings || {};
-        this.telegramRelayBotToken = s.telegram_relay_bot_token || '';
+        this.widgetLoadMode = s.widget_load_mode || 'smart';
+        this.widgetProfileFields = s.widget_profile_fields || [];
+        this.telegramRelayConfigured = !!s.telegram_relay_configured;
+        this.telegramRelayBindings = s.telegram_relay_bindings ?? null;
+        this.telegramSupportDigest = !!s.telegram_support_digest;
         this.telegramRelayGroupId = s.telegram_relay_group_id || '';
         this.telegramGroupUrl = s.telegram_group_url || '';
+        this.telegramReminder = { ...reminderDefaults, ...s.telegram_reminder };
         this.telegramRelayEnabled = s.telegram_relay_enabled ?? false;
 
         const hq = s.widget_hot_questions;
@@ -220,7 +240,7 @@ export default {
           this.widgetHotQuestions = hq;
         }
 
-        if (this.telegramRelayBotToken && !this.hasAutoTestedTelegram) {
+        if (this.telegramRelayConfigured && !this.hasAutoTestedTelegram) {
           this.hasAutoTestedTelegram = true;
           this.testTelegramConnection(true);
         }
@@ -261,10 +281,14 @@ export default {
         this.isSavingTelegramRelay = true;
         await this.$store.dispatch('accounts/update', {
           telegram_relay_bot_token: (this.telegramRelayBotToken || '').trim(),
+          telegram_support_digest: this.telegramSupportDigest,
+          telegram_relay_bindings: this.telegramRelayBindings ?? undefined,
           telegram_relay_group_id: (this.telegramRelayGroupId || '').trim(),
           telegram_group_url: (this.telegramGroupUrl || '').trim(),
+          telegram_reminder: this.telegramReminder,
           telegram_relay_enabled: this.telegramRelayEnabled,
         });
+        this.telegramRelayBotToken = '';
         useAlert(this.$t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.API.SUCCESS'));
       } catch (error) {
         useAlert(this.$t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.API.ERROR'));
@@ -277,6 +301,8 @@ export default {
       try {
         this.isSavingHotQuestions = true;
         await this.$store.dispatch('accounts/update', {
+          widget_load_mode: this.widgetLoadMode,
+          widget_profile_fields: this.widgetProfileFields,
           widget_hot_questions: (this.widgetHotQuestions || '').trim(),
         });
         useAlert(this.$t('GENERAL_SETTINGS.FORM.HOT_QUESTIONS.API.SUCCESS'));
@@ -293,7 +319,7 @@ export default {
 
     async setupTelegramWebhook() {
       const token = (this.telegramRelayBotToken || '').trim();
-      if (!token) {
+      if (!token && !this.telegramRelayConfigured) {
         useAlert(
           this.$t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.API.WEBHOOK_ERROR')
         );
@@ -303,10 +329,13 @@ export default {
         this.isSettingUpTelegramWebhook = true;
         await this.$store.dispatch('accounts/update', {
           telegram_relay_bot_token: token,
+          telegram_support_digest: this.telegramSupportDigest,
+          telegram_relay_bindings: this.telegramRelayBindings ?? undefined,
           telegram_relay_group_id: (this.telegramRelayGroupId || '').trim(),
           telegram_relay_enabled: this.telegramRelayEnabled,
         });
 
+        this.telegramRelayBotToken = '';
         const axiosClient = window.axios || axios;
         const response = await axiosClient.post(
           '/webhooks/telegram_relay/setup',
@@ -342,7 +371,7 @@ export default {
 
     async testTelegramConnection(silent = false) {
       const token = (this.telegramRelayBotToken || '').trim();
-      if (!token) {
+      if (!token && !this.telegramRelayConfigured) {
         if (!silent) {
           useAlert(
             this.$t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.API.WEBHOOK_ERROR')
@@ -353,16 +382,11 @@ export default {
       try {
         this.isTestingTelegramConnection = true;
         const axiosClient = window.axios || axios;
-        const response = await axiosClient.get(
-          '/webhooks/telegram_relay/status',
-          {
-            params: {
-              account_id: this.accountId,
-              bot_token: token,
-              group_id: (this.telegramRelayGroupId || '').trim(),
-            },
-          }
-        );
+        const response = await axiosClient.post('/webhooks/telegram_relay/status', {
+          account_id: this.accountId,
+          bot_token: token,
+          group_id: (this.telegramRelayGroupId || '').trim(),
+        });
         this.telegramRelayStatus = response.data;
         if (!silent) {
           if (response.data && response.data.ok) {
@@ -398,7 +422,7 @@ export default {
 
     async syncTelegramCommands() {
       const token = (this.telegramRelayBotToken || '').trim();
-      if (!token) {
+      if (!token && !this.telegramRelayConfigured) {
         useAlert(
           this.$t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.API.WEBHOOK_ERROR')
         );
@@ -589,10 +613,11 @@ export default {
             </label>
             <NextInput
               v-model="telegramRelayBotToken"
-              type="text"
+              autocomplete="new-password"
+              type="password"
               class="w-full font-mono text-sm"
               :placeholder="
-                $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.BOT_TOKEN.PLACEHOLDER')
+                telegramRelayConfigured ? '••••••••' : $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.BOT_TOKEN.PLACEHOLDER')
               "
             />
             <p class="text-xs text-n-slate-10 leading-normal">
@@ -600,6 +625,14 @@ export default {
             </p>
           </div>
 
+          <label class="grid gap-2 text-sm">
+            {{ $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.BINDINGS') }}
+            <textarea v-model="telegramRelayBindings" rows="3" />
+          </label>
+          <label class="flex items-center gap-2 text-sm">
+            <input v-model="telegramSupportDigest" type="checkbox" />
+            {{ $t('GENERAL_SETTINGS.FORM.TELEGRAM_RELAY.DIGEST') }}
+          </label>
           <!-- Group ID Input -->
           <div class="space-y-1.5">
             <label
@@ -626,25 +659,10 @@ export default {
             </p>
           </div>
 
-          <!-- Telegram Official Community / Channel Link -->
-          <div class="space-y-1.5">
-            <label class="text-sm font-medium text-n-slate-12 flex items-center justify-between">
-              <span class="flex items-center gap-1.5">
-                <span>📢</span>
-                <span>Telegram 官方交流群 / 频道链接</span>
-              </span>
-              <span class="text-xs text-n-slate-10">选填，用于防失联弹窗</span>
-            </label>
-            <NextInput
-              v-model="telegramGroupUrl"
-              type="text"
-              class="w-full text-sm"
-              placeholder="https://t.me/your_channel_or_group"
-            />
-            <p class="text-xs text-n-slate-10 leading-normal">
-              访客在聊天挂件等待客服回复或准备关闭网页时，防失联弹窗中会引导其点击加入该交流群/频道防失联。
-            </p>
-          </div>
+          <TelegramReminderSettings
+            v-model:settings="telegramReminder"
+            v-model:url="telegramGroupUrl"
+          />
 
           <!-- Status & Diagnostic Details -->
           <div
@@ -832,6 +850,11 @@ export default {
     >
       <div class="space-y-4">
         <form class="space-y-4" @submit.prevent="saveHotQuestions">
+          <SupportSettings
+            v-model:mode="widgetLoadMode"
+            v-model:fields="widgetProfileFields"
+            :account-id="accountId"
+          />
           <div class="space-y-1.5">
             <label class="text-sm font-medium text-n-slate-12 block">
               {{ $t('GENERAL_SETTINGS.FORM.HOT_QUESTIONS.LABEL') }}

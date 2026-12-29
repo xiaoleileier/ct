@@ -1,21 +1,19 @@
 import BaseActionCableConnector from '../../shared/helpers/BaseActionCableConnector';
 import { playNewMessageNotificationInWidget } from 'widget/helpers/WidgetAudioNotificationHelper';
-import { ON_AGENT_MESSAGE_RECEIVED } from '../constants/widgetBusEvents';
+import {
+  ON_AGENT_MESSAGE_RECEIVED,
+  ON_HISTORY_CHANGED,
+} from '../constants/widgetBusEvents';
 import { IFrameHelper } from 'widget/helpers/utils';
 import { shouldTriggerMessageUpdateEvent } from './IframeEventHelper';
+import { MESSAGE_TYPE } from './constants';
 import { CHATWOOT_ON_MESSAGE } from '../constants/sdkEvents';
 import { emitter } from '../../shared/helpers/mitt';
-
-const isMessageInActiveConversation = (getters, message) => {
-  const { conversation_id: conversationId } = message;
-  const activeConversationId =
-    getters['conversationAttributes/getConversationParams'].id;
-  return activeConversationId && conversationId !== activeConversationId;
-};
 
 class ActionCableConnector extends BaseActionCableConnector {
   constructor(app, pubsubToken) {
     super(app, pubsubToken);
+    this.isAValidEvent = () => !this.disposed && !this.app.identifying;
     this.events = {
       'message.created': this.onMessageCreated,
       'message.updated': this.onMessageUpdated,
@@ -28,12 +26,29 @@ class ActionCableConnector extends BaseActionCableConnector {
     };
   }
 
+  presenceInterval() {
+    return document.hidden ? 60000 : 20000;
+  }
+
+  get activeConversationId() {
+    return this.app.$store.getters[
+      'conversationAttributes/getConversationParams'
+    ].id;
+  }
+
+  isOtherConversation(id) {
+    return this.activeConversationId && id !== this.activeConversationId;
+  }
+
   onDisconnected = () => {
+    IFrameHelper.sendMessage({ event: 'diagnostic', name: 'disconnected' });
     this.setLastMessageId();
   };
 
   onReconnect = () => {
+    IFrameHelper.sendMessage({ event: 'diagnostic', name: 'reconnected' });
     this.syncLatestMessages();
+    emitter.emit(ON_HISTORY_CHANGED);
   };
 
   setLastMessageId = () => {
@@ -45,6 +60,8 @@ class ActionCableConnector extends BaseActionCableConnector {
   };
 
   onStatusChange = data => {
+    emitter.emit(ON_HISTORY_CHANGED);
+    if (this.isOtherConversation(data.id)) return;
     if (data.status === 'resolved') {
       this.app.$store.dispatch('campaign/resetCampaign');
     }
@@ -52,7 +69,14 @@ class ActionCableConnector extends BaseActionCableConnector {
   };
 
   onMessageCreated = data => {
-    if (isMessageInActiveConversation(this.app.$store.getters, data)) {
+    emitter.emit(ON_HISTORY_CHANGED, data);
+    if (this.isOtherConversation(data.conversation_id)) {
+      if (data.message_type === MESSAGE_TYPE.OUTGOING) {
+        IFrameHelper.sendMessage({
+          event: 'handleNotificationDot',
+          unreadMessageCount: 1,
+        });
+      }
       return;
     }
 
@@ -71,7 +95,8 @@ class ActionCableConnector extends BaseActionCableConnector {
   };
 
   onMessageUpdated = data => {
-    if (isMessageInActiveConversation(this.app.$store.getters, data)) {
+    emitter.emit(ON_HISTORY_CHANGED);
+    if (this.isOtherConversation(data.conversation_id)) {
       return;
     }
 
@@ -87,6 +112,8 @@ class ActionCableConnector extends BaseActionCableConnector {
   };
 
   onConversationCreated = () => {
+    emitter.emit(ON_HISTORY_CHANGED);
+    if (this.activeConversationId) return;
     this.app.$store.dispatch('conversationAttributes/getAttributes');
   };
 
@@ -94,18 +121,24 @@ class ActionCableConnector extends BaseActionCableConnector {
     this.app.$store.dispatch('agent/updatePresence', data.users);
   };
 
-  // eslint-disable-next-line class-methods-use-this
+  refreshConnector(pubsubToken) {
+    if (!pubsubToken || window.chatwootPubsubToken === pubsubToken) return;
+    this.clearTimer();
+    this.isAValidEvent = () => !this.disposed && !this.app.identifying;
+    this.events = {};
+    this.disconnect();
+    window.chatwootPubsubToken = pubsubToken;
+    window.actionCable = new ActionCableConnector(this.app, pubsubToken);
+  }
+
   onContactMerge = data => {
     const { pubsub_token: pubsubToken } = data;
-    ActionCableConnector.refreshConnector(pubsubToken);
+    this.refreshConnector(pubsubToken);
   };
 
   onTypingOn = data => {
-    const activeConversationId =
-      this.app.$store.getters['conversationAttributes/getConversationParams']
-        .id;
     const isUserTypingOnAnotherConversation =
-      data.conversation && data.conversation.id !== activeConversationId;
+      data.conversation && data.conversation.id !== this.activeConversationId;
 
     if (isUserTypingOnAnotherConversation || data.is_private) {
       return;
@@ -117,7 +150,9 @@ class ActionCableConnector extends BaseActionCableConnector {
     this.initTimer();
   };
 
-  onTypingOff = () => {
+  onTypingOff = data => {
+    if (data?.conversation && this.isOtherConversation(data.conversation.id))
+      return;
     this.clearTimer();
     this.app.$store.dispatch('conversation/toggleAgentTyping', {
       status: 'off',

@@ -17,6 +17,7 @@ class Conversations::TypingStatusManager
   def toggle_typing_status
     case params[:typing_status]
     when 'on'
+      Redis::Alfred.setex("support:typing:#{conversation.id}", '1', 8) if user.is_a?(User) && conversation.pending?
       trigger_typing_event(CONVERSATION_TYPING_ON, params[:is_private])
     when 'off'
       trigger_typing_event(CONVERSATION_TYPING_OFF, params[:is_private])

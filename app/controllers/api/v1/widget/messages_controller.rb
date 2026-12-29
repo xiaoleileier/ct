@@ -1,5 +1,4 @@
 class Api::V1::Widget::MessagesController < Api::V1::Widget::BaseController
-  before_action :set_conversation, only: [:create]
   before_action :set_message, only: [:update]
 
   def index
@@ -7,9 +6,22 @@ class Api::V1::Widget::MessagesController < Api::V1::Widget::BaseController
   end
 
   def create
-    @message = conversation.messages.new(message_params)
-    build_attachment
-    @message.save!
+    @contact_inbox.with_lock do
+      @contact = @contact_inbox.contact
+      set_conversation
+      conversation.lock! if request.headers['X-Widget-Conversation-Id'].present?
+      key = permitted_params.dig(:message, :echo_id).to_s
+      if key.match?(/\A[a-zA-Z0-9_-]{8,64}\z/)
+        @message = conversation.messages.incoming.where(sender: @contact).find_by(source_id: "widget:#{key}")
+        next if @message
+      else
+        key = nil
+      end
+      @message = conversation.messages.new(message_params)
+      @message.source_id = "widget:#{key}" if key
+      build_attachment
+      @message.save!
+    end
   end
 
   def update
@@ -68,6 +80,8 @@ class Api::V1::Widget::MessagesController < Api::V1::Widget::BaseController
   end
 
   def set_message
-    @message = @web_widget.inbox.messages.find(permitted_params[:id])
+    return head :not_found unless conversation
+
+    @message = conversation.messages.chat.find(permitted_params[:id])
   end
 end

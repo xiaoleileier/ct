@@ -85,10 +85,7 @@ export default {
   },
   methods: {
     async retrySendMessage() {
-      await this.$store.dispatch(
-        'conversation/sendMessageWithData',
-        this.message
-      );
+      await this.$store.dispatch('conversation/retryMessage', this.message);
     },
     onImageLoadError() {
       this.hasImageError = true;
@@ -168,7 +165,7 @@ export default {
           class="flex justify-end px-4 py-2 text-n-ruby-9 align-middle"
         >
           <button
-            v-if="!hasAttachments"
+            v-if="!hasAttachments || message.retryUpload"
             :title="$t('COMPONENTS.MESSAGE_BUBBLE.RETRY')"
             class="inline-flex items-center justify-center ltr:ml-2 rtl:mr-2"
             @click="retrySendMessage"

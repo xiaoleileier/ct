@@ -15,9 +15,17 @@ export const getters = {
 };
 
 export const actions = {
-  getAttributes: async ({ commit }) => {
+  getAttributes: async ({ commit, rootState }) => {
+    // The initial messages request already includes the selected thread's metadata.
+    if (
+      rootState?.conversation.uiFlags?.isFetchingList &&
+      !rootState.conversationAttributes.id
+    )
+      return;
+    const current = rootState?.conversation.meta;
     try {
       const { data } = await getConversationAPI();
+      if (current !== rootState?.conversation.meta) return;
       const { contact_last_seen_at: lastSeen } = data;
       commit(SET_CONVERSATION_ATTRIBUTES, data);
       commit('conversation/setMetaUserLastSeenAt', lastSeen, { root: true });

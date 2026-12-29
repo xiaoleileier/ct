@@ -15,11 +15,34 @@ import {
   removeClasses,
   restoreWidgetInDOM,
 } from '../sdk/DOMHelpers';
-import { setCookieWithDomain } from '../sdk/cookieHelpers';
 import { SDK_SET_BUBBLE_VISIBILITY } from 'shared/constants/sharedFrameEvents';
 
 const runSDK = ({ baseUrl, websiteToken }) => {
-  if (window.$chatwoot) {
+  if (!document.body) {
+    // A deferred host bundle can hold DOMContentLoaded long after <body> exists.
+    let observer;
+    const mount = () => {
+      if (!document.body) return;
+      observer?.disconnect();
+      document.removeEventListener('DOMContentLoaded', mount);
+      runSDK({ baseUrl, websiteToken });
+    };
+    if (window.MutationObserver && document.documentElement) {
+      observer = new MutationObserver(mount);
+      observer.observe(document.documentElement, { childList: true });
+    }
+    document.addEventListener('DOMContentLoaded', mount, { once: true });
+    return;
+  }
+
+  const existing = window.$chatwoot;
+  if (existing) {
+    if (
+      existing.websiteToken === websiteToken &&
+      existing.baseUrl === baseUrl
+    ) {
+      existing.ensureWidget?.();
+    }
     return;
   }
 
@@ -55,6 +78,15 @@ const runSDK = ({ baseUrl, websiteToken }) => {
     locale = window.navigator.language.replace('-', '_');
   }
 
+  let sessionChannel;
+  try {
+    sessionChannel = new window.BroadcastChannel(`cw:${websiteToken}`);
+    sessionChannel.onmessage = ({ data }) => {
+      if (data === 'reset') window.$chatwoot.reset(false);
+    };
+  } catch {
+    // Storage may be disabled in embedded browsers.
+  }
   window.$chatwoot = {
     baseUrl,
     baseDomain,
@@ -80,11 +112,14 @@ const runSDK = ({ baseUrl, websiteToken }) => {
     enableEmojiPicker: chatwootSettings.enableEmojiPicker ?? true,
     enableEndConversation: chatwootSettings.enableEndConversation ?? true,
 
+    ensureWidget: IFrameHelper.ensureWidget,
     toggle(state) {
+      IFrameHelper.ensureWidget();
       IFrameHelper.events.toggleBubble(state);
     },
 
     toggleBubbleVisibility(visibility) {
+      if (!IFrameHelper.ensureWidget()) return;
       let widgetElm = document.querySelector('.woot--bubble-holder');
       let widgetHolder = document.querySelector('.woot-widget-holder');
       if (visibility === 'hide') {
@@ -120,28 +155,43 @@ const runSDK = ({ baseUrl, websiteToken }) => {
         );
       }
 
-      const userCookieName = getUserCookieName();
-      const existingCookieValue = Cookies.get(userCookieName);
-      const hashToBeStored = computeHashForUserData({ identifier, user });
-      if (hashToBeStored === existingCookieValue) {
+      if (
+        window.$chatwoot.identifier != null &&
+        String(window.$chatwoot.identifier) !== String(identifier)
+      ) {
+        window.$chatwoot.reset();
+      }
+      IFrameHelper.ensureWidget();
+      if (!window.$chatwoot.hasLoaded) {
+        const { pendingUser } = IFrameHelper;
+        if (pendingUser && pendingUser.identifier !== identifier) {
+          IFrameHelper.pendingAttributes = null;
+        }
+        IFrameHelper.pendingUser = { identifier, user };
         return;
       }
 
+      const fingerprint = computeHashForUserData({ identifier, user });
+      if (IFrameHelper.userFingerprint === fingerprint) return;
+      IFrameHelper.userFingerprint = fingerprint;
       window.$chatwoot.identifier = identifier;
       window.$chatwoot.user = user;
       IFrameHelper.sendMessage('set-user', { identifier, user });
-
-      setCookieWithDomain(userCookieName, hashToBeStored, {
-        baseDomain,
-      });
     },
 
     setCustomAttributes(customAttributes = {}) {
       if (!customAttributes || !Object.keys(customAttributes).length) {
         throw new Error('Custom attributes should have atleast one key');
-      } else {
-        IFrameHelper.sendMessage('set-custom-attributes', { customAttributes });
       }
+      IFrameHelper.ensureWidget();
+      if (!window.$chatwoot.hasLoaded) {
+        IFrameHelper.pendingAttributes = {
+          ...IFrameHelper.pendingAttributes,
+          ...customAttributes,
+        };
+        return;
+      }
+      IFrameHelper.sendMessage('set-custom-attributes', { customAttributes });
     },
 
     deleteCustomAttribute(customAttribute = '') {
@@ -192,28 +242,37 @@ const runSDK = ({ baseUrl, websiteToken }) => {
       });
     },
 
-    reset() {
+    reset(notify = true) {
+      if (notify) sessionChannel?.postMessage('reset');
       if (window.$chatwoot.isOpen) {
         IFrameHelper.events.toggleBubble();
       }
 
-      Cookies.remove('cw_conversation');
-      Cookies.remove(getUserCookieName());
-
-      const iframe = IFrameHelper.getAppFrame();
-      iframe.src = IFrameHelper.getUrl({
-        baseUrl: window.$chatwoot.baseUrl,
-        websiteToken: window.$chatwoot.websiteToken,
-      });
+      IFrameHelper.pendingUser = null;
+      IFrameHelper.pendingAttributes = null;
+      window.$chatwoot.user = null;
+      window.$chatwoot.identifier = null;
+      IFrameHelper.userFingerprint = null;
+      window.$chatwoot.hasLoaded = false;
+      IFrameHelper.passiveReset = !notify;
+      if (notify)
+        [
+          'cw_conversation',
+          getUserCookieName(),
+          `cw_conversation_${websiteToken}`,
+        ].forEach(name => {
+          Cookies.remove(name);
+          if (baseDomain) Cookies.remove(name, { domain: baseDomain });
+        });
 
       window.$chatwoot.resetTriggered = true;
+      IFrameHelper.frame?.remove();
+      IFrameHelper.ensureWidget();
+      if (notify) IFrameHelper.loadPendingFrame?.();
     },
   };
 
-  IFrameHelper.createFrame({
-    baseUrl,
-    websiteToken,
-  });
+  IFrameHelper.ensureWidget();
 };
 
 window.chatwootSDK = {

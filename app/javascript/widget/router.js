@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
+import Home from './views/Home.vue';
 import ViewWithHeader from './components/layouts/ViewWithHeader.vue';
 import store from './store';
 
@@ -22,7 +23,7 @@ const router = createRouter({
         {
           path: '',
           name: 'home',
-          component: () => import('./views/Home.vue'),
+          component: Home,
         },
         {
           path: '/prechat-form',

@@ -1,5 +1,6 @@
 <script>
 import { mapGetters } from 'vuex';
+import { requestWidgetClose } from '../helpers/telegramReminder';
 import { IFrameHelper, RNHelper } from 'widget/helpers/utils';
 import { popoutChatWindow } from '../helpers/popoutHelper';
 import FluentIcon from 'shared/components/FluentIcon/Index.vue';
@@ -50,7 +51,8 @@ export default {
   },
   methods: {
     popoutWindow() {
-      this.closeWindow();
+      if (this.isIframe) IFrameHelper.sendMessage({ event: 'closeWindow' });
+      else this.closeWindow();
       const {
         location: { origin },
         chatwootWebChannel: { websiteToken },
@@ -65,8 +67,8 @@ export default {
     },
     closeWindow() {
       if (IFrameHelper.isIFrame()) {
-        IFrameHelper.sendMessage({ event: 'closeWindow' });
-      } else if (RNHelper.isRNWebView) {
+        requestWidgetClose();
+      } else if (RNHelper.isRNWebView()) {
         RNHelper.sendMessage({ type: 'close-widget' });
       }
     },
@@ -82,6 +84,7 @@ export default {
   <div v-if="showHeaderActions" class="actions flex items-center gap-3">
     <button
       v-if="
+        $route.name === 'messages' &&
         canLeaveConversation &&
         canUserEndConversation &&
         hasEndConversationEnabled &&

@@ -12,10 +12,16 @@ module Captain::ChatHelper
     chat_params[:tools] = tools if tools.present? && tools.any?
 
     response = @client.chat(parameters: chat_params)
+    if @metrics_inbox_id && response.is_a?(Hash) && response.dig('usage', 'total_tokens')
+      usage = response['usage']
+      Widget::SupportMetrics.usage(@metrics_inbox_id, response['model'], usage['prompt_tokens'], usage['completion_tokens'], usage['total_tokens'])
+    end
 
     handle_response(response)
   rescue StandardError => e
-    Rails.logger.error "#{self.class.name} Assistant: #{@assistant&.id}, Error in chat completion: #{e.message}"
+    Rails.logger.error "#{self.class.name} Assistant: #{@assistant&.id}, Error in chat completion: #{e.class}"
+    return { 'content' => 'conversation_handoff' } if @metrics_inbox_id
+
     err_str = e.message.to_s
     if e.is_a?(Net::ReadTimeout) || err_str.include?('Timeout') || err_str.include?('TCPSocket')
       { 'content' => '抱歉呀，网络通信暂时有点慢，请您稍等片刻重新发送试试看哦~' }
@@ -29,16 +35,15 @@ module Captain::ChatHelper
   private
 
   def handle_response(response)
-    Rails.logger.info { "#{self.class.name} Assistant: #{@assistant&.id}, Received response: #{response}" }
+    Rails.logger.info { "#{self.class.name} Assistant: #{@assistant&.id}, Received response" }
 
     if response.is_a?(Hash) && response['error'].present?
-      err_msg = response.dig('error', 'message') || response['error'].to_s
-      Rails.logger.error("LLM API Error: #{err_msg}")
-      return { 'content' => "接口返回错误: #{err_msg}" }
+      Rails.logger.error("LLM API Error for assistant #{@assistant&.id}")
+      return { 'content' => @metrics_inbox_id ? 'conversation_handoff' : I18n.t('conversations.captain.reply_unavailable') }
     end
 
     message = response.dig('choices', 0, 'message')
-    return { 'content' => '未能获取到回复内容，请检查模型与接口状态。' } if message.blank?
+    return { 'content' => @metrics_inbox_id ? 'conversation_handoff' : I18n.t('conversations.captain.reply_unavailable') } if message.blank?
 
     if message['tool_calls'].present?
       process_tool_calls(message['tool_calls'])
@@ -50,7 +55,7 @@ module Captain::ChatHelper
       begin
         parsed = JSON.parse(clean_str)
         if parsed.is_a?(Hash)
-          reply_text = parsed['response'] || parsed['result'] || parsed['content'] || parsed['message'] || clean_str
+          reply_text = parsed['response'] || parsed['result'] || parsed['content'] || parsed['message'] || 'conversation_handoff'
         end
       rescue JSON::ParserError
         if clean_str =~ /"response"\s*:\s*"((?:[^"\\]|\\.)*)"/m
@@ -58,6 +63,9 @@ module Captain::ChatHelper
         end
       end
 
+      if @metrics_inbox_id && (!reply_text.is_a?(String) || reply_text.match?(/\A\s*[\[{]|"reasoning"\s*:/))
+        return { 'content' => 'conversation_handoff' }
+      end
       result = { 'content' => reply_text, 'response' => reply_text }
       persist_message(result, 'assistant')
       result
@@ -65,6 +73,9 @@ module Captain::ChatHelper
   end
 
   def process_tool_calls(tool_calls)
+    @tool_rounds = @tool_rounds.to_i + 1
+    return { 'content' => 'conversation_handoff' } if @metrics_inbox_id && @tool_rounds > 5
+
     append_tool_calls(tool_calls)
     tool_calls.each do |tool_call|
       process_tool_call(tool_call)
@@ -129,10 +140,6 @@ module Captain::ChatHelper
   end
 
   def log_chat_completion_request
-    Rails.logger.info(
-      "#{self.class.name} Assistant: #{@assistant.id}, Requesting chat completion
-      for messages #{@messages} with #{@tool_registry&.registered_tools&.length || 0} tools
-      "
-    )
+    Rails.logger.info { "#{self.class.name} Assistant: #{@assistant.id}, Requesting chat completion for #{@messages.size} messages" }
   end
 end

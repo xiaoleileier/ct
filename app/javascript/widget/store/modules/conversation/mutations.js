@@ -3,7 +3,20 @@ import { findUndeliveredMessage } from './helpers';
 
 export const mutations = {
   clearConversations($state) {
+    Object.values($state.conversations).forEach(item => {
+      const url = item.retryUpload?.attachment?.thumbUrl;
+      if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+    });
     $state.conversations = {};
+    $state.lastMessageId = null;
+    $state.meta = { userLastSeenAt: undefined };
+    $state.uiFlags = {
+      ...$state.uiFlags,
+      allMessagesLoaded: false,
+      isFetchingList: false,
+      isAgentTyping: false,
+      createFailed: false,
+    };
   },
   pushMessageToConversation($state, message) {
     const { id, status, message_type: type } = message;
@@ -48,6 +61,7 @@ export const mutations = {
   },
 
   setConversationUIFlag($state, uiFlags) {
+    if (uiFlags.isCreating) delete $state.uiFlags.createFailed;
     $state.uiFlags = {
       ...$state.uiFlags,
       ...uiFlags,
@@ -70,10 +84,11 @@ export const mutations = {
   },
 
   setMissingMessagesInConversation($state, payload) {
-    $state.conversation = payload;
+    $state.conversations = payload;
   },
 
   updateMessage($state, { id, content_attributes }) {
+    if (!$state.conversations[id]) return;
     $state.conversations[id] = {
       ...$state.conversations[id],
       content_attributes: {
@@ -108,7 +123,9 @@ export const mutations = {
 
   setLastMessageId($state) {
     const { conversations } = $state;
-    const lastMessage = Object.values(conversations).pop();
+    const lastMessage = Object.values(conversations)
+      .reverse()
+      .find(message => Number.isInteger(message.id));
     if (!lastMessage) return;
     const { id } = lastMessage;
     $state.lastMessageId = id;

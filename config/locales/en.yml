@@ -190,6 +190,7 @@ en:
   conversations:
     captain:
       handoff: 'Transferring to another agent for further assistance.'
+      reply_unavailable: 'I could not retrieve a response. Please try again shortly.'
     messages:
       instagram_story_content: '%{story_sender} mentioned you in the story: '
       instagram_deleted_story_content: This story is no longer available.

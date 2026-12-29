@@ -26,6 +26,7 @@ const isAnimation = computed(() => {
 <template>
   <div class="relative block max-w-full">
     <video
+      preload="none"
       class="w-full max-w-[250px] h-auto rounded-lg"
       :src="url"
       controls

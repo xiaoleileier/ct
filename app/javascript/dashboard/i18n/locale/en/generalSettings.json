@@ -108,6 +108,8 @@
         "TITLE": "Telegram Forum Relay Bot",
         "NOTE": "Relay conversations into a Telegram Supergroup with Forum Topics enabled. Customer messages create dedicated topic threads, and replies from team members inside the topic are forwarded back to customers in real-time.",
         "ENABLE_LABEL": "Enable Telegram Relay",
+        "DIGEST": "Send 10-minute reminders and a daily report at 09:00 (server time)",
+        "BINDINGS": "Authorized agents (one Telegram numeric ID=Chatwoot user ID per line)",
         "BOT_TOKEN": {
           "LABEL": "Telegram Bot Token",
           "PLACEHOLDER": "e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ",

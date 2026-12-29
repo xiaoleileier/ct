@@ -1,7 +1,38 @@
 # frozen_string_literal: true
 
-class Webhooks::TelegramRelayController < ActionController::API
+class Webhooks::TelegramRelayController < ApplicationController
+  before_action :authenticate_user!, :require_account_admin, except: :process_payload
+
+  def require_account_admin
+    id = params[:account_id]
+    return head :forbidden unless id.to_s.match?(/\A[1-9]\d*\z/)
+
+    head :forbidden unless current_user.account_users.exists?(account_id: id, role: :administrator)
+  end
+
+  def relay_secret(token)
+    OpenSSL::HMAC.hexdigest('SHA256', Rails.application.secret_key_base, "telegram-relay:#{token}")
+  end
+
+  def topic_conversation(chat_id, thread_id)
+    return if chat_id.blank? || thread_id.blank?
+
+    signature = request.headers['X-Telegram-Bot-Api-Secret-Token'].to_s
+    return if signature.blank?
+
+    matches = Conversation.includes(:account).where("additional_attributes ->> 'telegram_topic_id' = ?", thread_id.to_s).select do |item|
+      account = item.account
+      Telegram::ForumRelayService.configured?(account) && Telegram::ForumRelayService.group_id(account).to_s == chat_id.to_s &&
+        ActiveSupport::SecurityUtils.secure_compare(signature, relay_secret(Telegram::ForumRelayService.bot_token(account)))
+    end
+    matches.first if matches.one?
+  end
+
+  private :require_account_admin, :relay_secret, :topic_conversation
+
   def process_payload
+    return head :unauthorized if request.headers['X-Telegram-Bot-Api-Secret-Token'].blank?
+
     if params[:callback_query].present?
       handle_callback_query(params[:callback_query])
       return head :ok
@@ -20,7 +51,7 @@ class Webhooks::TelegramRelayController < ActionController::API
     thread_id = msg[:message_thread_id]
     return head :ok if thread_id.blank?
 
-    conversation = Conversation.where("additional_attributes ->> 'telegram_topic_id' = ?", thread_id.to_s).last
+    conversation = topic_conversation(chat_id, thread_id)
     return head :ok if conversation.blank?
 
     account = conversation.account
@@ -28,6 +59,11 @@ class Webhooks::TelegramRelayController < ActionController::API
 
     expected_group_id = Telegram::ForumRelayService.group_id(account).to_s
     return head :ok unless chat_id == expected_group_id
+
+    return head :ok if msg[:sender_chat].present?
+
+    @relay_agent = relay_agent(conversation, msg[:from])
+    return head :ok unless @relay_agent
 
     # Auto ensure commands are registered for group scopes
     ensure_commands_registered(account, expected_group_id)
@@ -45,38 +81,56 @@ class Webhooks::TelegramRelayController < ActionController::API
 
     text = (msg[:text] || msg[:caption]).to_s.strip
     if text.start_with?('/')
-      handled = handle_telegram_command(conversation, thread_id, msg, text)
-      return head :ok if handled
+      handle_telegram_command(conversation, thread_id, msg, text)
+      return head :ok
     end
 
     process_telegram_reply(conversation, msg)
 
     head :ok
   rescue StandardError => e
-    Rails.logger.error "Telegram relay webhook error: #{e.message}\n#{e.backtrace.first(5).join("\n")}"
+    Rails.logger.error "Telegram relay webhook error: #{e.class.name}\n#{e.backtrace.first(5).join("\n")}"
     head :ok
   end
 
   def handle_callback_query(cq)
     cq_id = cq[:id]
     data = cq[:data].to_s
-    from = cq[:from]
     msg = cq[:message]
     chat_id = msg.dig(:chat, :id)
     msg_id = msg[:message_id]
     thread_id = msg[:message_thread_id]
 
     action, conv_id = data.split(':', 2)
-    conversation = Conversation.find_by(id: conv_id) if conv_id.present?
-    conversation ||= Conversation.where("additional_attributes ->> 'telegram_topic_id' = ?", thread_id.to_s).last
+    conversation = topic_conversation(chat_id, thread_id)
+    return unless conversation && conv_id == conversation.id.to_s
+    return unless conversation.additional_attributes['telegram_card_message_id'].to_s == msg_id.to_s
 
-    account = conversation&.account
-    return answer_callback(cq_id, '⚠️ 未找到对应会话', account: account, alert: true) if conversation.blank? || account.blank?
+    account = conversation.account
+
+    agent = relay_agent(conversation, cq[:from])
+    return answer_callback(cq_id, '未授权', account: account) unless agent
 
     case action
+    when 'takeover'
+      conversation.update!(status: :open, assignee: agent)
+      answer_callback(cq_id, '已切换到人工接待', account: account)
+    when 'resume'
+      return answer_callback(cq_id, '当前无法开启 AI', account: account) unless conversation.open? && conversation.inbox.try(:captain_active?)
+
+      conversation.update!(status: :pending, assignee: nil)
+      answer_callback(cq_id, 'AI 将从下一条访客消息开始接待', account: account)
+    when 'history'
+      link = conversation.contact_inbox
+      return answer_callback(cq_id, '该访客未验证', account: account) unless link&.hmac_verified?
+
+      rows = link.conversations.where(contact_id: conversation.contact_id, inbox_id: conversation.inbox_id)
+                 .where('id < ?', conversation.id).reorder(id: :desc).limit(5).pluck(:display_id, :status)
+      text = rows.map { |id, status| "##{id} · #{status}" }.join("\n")
+      answer_callback(cq_id, text.presence || '暂无历史会话', account: account, alert: true)
     when 'info'
       service = Telegram::ForumRelayService.new(conversation: conversation)
-      new_text = service.build_profile_card_text
+      new_text = service.build_profile_card_text(force: true)
       buttons = service.build_profile_card_buttons
 
       HTTParty.post(Telegram::ForumRelayService.api_url('editMessageText', account), body: {
@@ -88,7 +142,7 @@ class Webhooks::TelegramRelayController < ActionController::API
         reply_markup: buttons.to_json
       }) rescue nil
 
-      answer_callback(cq_id, '📊 客户画像与订阅数据已刷新！', account: account)
+      answer_callback(cq_id, '已请求刷新，请核对同步时间', account: account)
     when 'resolve'
       conversation.resolved! unless conversation.resolved?
       Telegram::ForumRelayService.handle_conversation_status_change(conversation)
@@ -106,11 +160,11 @@ class Webhooks::TelegramRelayController < ActionController::API
       answer_callback(cq_id, '未知指令', account: account)
     end
   rescue StandardError => e
-    Rails.logger.error "Callback query error: #{e.message}\n#{e.backtrace.first(3).join("\n")}"
-    answer_callback(cq[:id], "操作失败: #{e.message}", alert: true) rescue nil
+    Rails.logger.error "Callback query error: #{e.class.name}\n#{e.backtrace.first(3).join("\n")}"
+    answer_callback(cq[:id], '操作失败', account: account, alert: true) if account
   end
 
-  def answer_callback(cq_id, text, account: nil, alert: false)
+  def answer_callback(cq_id, text, account:, alert: false)
     url = Telegram::ForumRelayService.api_url('answerCallbackQuery', account)
     HTTParty.post(url, body: {
       callback_query_id: cq_id,
@@ -118,7 +172,7 @@ class Webhooks::TelegramRelayController < ActionController::API
       show_alert: alert
     })
   rescue StandardError => e
-    Rails.logger.warn "Failed to answer callback query: #{e.message}"
+    Rails.logger.warn "Failed to answer callback query: #{e.class.name}"
   end
 
   def handle_edited_message(edited_msg)
@@ -126,26 +180,32 @@ class Webhooks::TelegramRelayController < ActionController::API
     thread_id = edited_msg[:message_thread_id]
     return if thread_id.blank?
 
-    conversation = Conversation.where("additional_attributes ->> 'telegram_topic_id' = ?", thread_id.to_s).last
+    conversation = topic_conversation(chat_id, thread_id)
     return if conversation.blank?
+
+    return if edited_msg[:sender_chat].present?
+
+    agent = relay_agent(conversation, edited_msg[:from])
+    return unless agent
 
     tg_msg_id = edited_msg[:message_id]
     target_msg = conversation.messages.where(source_id: "telegram_#{tg_msg_id}").last
     return if target_msg.blank?
+    return unless target_msg.sender == agent
+    return unless target_msg.content_attributes['telegram_sender_id'] == edited_msg.dig(:from, :id).to_s
 
     new_text = (edited_msg[:text] || edited_msg[:caption]).to_s.strip
     return if new_text.blank?
 
     target_msg.update!(content: new_text)
   rescue StandardError => e
-    Rails.logger.warn "Failed to handle edited message: #{e.message}"
+    Rails.logger.warn "Failed to handle edited message: #{e.class.name}"
   end
 
   def handle_telegram_command(conversation, thread_id, msg, text)
     parts = text.split(/\s+/, 2)
     cmd = parts.first.to_s.downcase.sub(%r{^/}, '').sub(/@\w+$/, '')
     cmd_args = parts.second.to_s.strip
-    from = msg[:from] || {}
     account = conversation.account
 
     case cmd
@@ -170,14 +230,13 @@ class Webhooks::TelegramRelayController < ActionController::API
       send_bot_topic_message(conversation, thread_id, "🚫 <b>该访客已成功拉黑屏蔽</b>\n会话已静音并标记解决，访客已被加入黑名单。")
       true
     when 'bind', '绑定'
-      handle_bind_command(conversation, thread_id, from, cmd_args)
       true
     when 'del', 'recall', '撤回', '删除'
       handle_delete_command(conversation, thread_id, msg)
       true
     when 'note', '备注'
       if cmd_args.present?
-        agent = find_agent_for_telegram_sender(account, from) || conversation.assignee || account.users.first
+        agent = @relay_agent
         conversation.messages.create!(
           account: account,
           inbox: conversation.inbox,
@@ -222,7 +281,6 @@ class Webhooks::TelegramRelayController < ActionController::API
         • <code>/info</code>: 重新调出客户画像与订阅详情卡片
         • <code>/assign &lt;客服&gt;</code>: 将会话转接给指定客服 (如 <code>/assign 张三</code>)
         • <code>/block</code>: 一键拉黑恶意访客并关闭会话
-        • <code>/bind &lt;邮箱&gt;</code>: 绑定 Telegram 身份至后台客服账户
         • <code>/del</code>: 撤回消息 (回复某条消息并发送 <code>/del</code>)
         • <code>/canned</code>: 查看所有快捷预设话术列表
         • <code>/&lt;快捷码&gt;</code>: 直接发送预设话术给客户 (如 <code>/clash</code>)
@@ -234,27 +292,15 @@ class Webhooks::TelegramRelayController < ActionController::API
       true
     else
       canned = account.canned_responses.find_by('lower(short_code) = ?', cmd)
-      if canned.present?
-        agent = find_agent_for_telegram_sender(account, from) || conversation.assignee || account.users.first
-        conversation.messages.create!(
-          account: account,
-          inbox: conversation.inbox,
-          message_type: :outgoing,
-          content: canned.content,
-          sender: agent,
-          source_id: "telegram_canned_#{msg[:message_id]}"
-        )
-        send_bot_topic_message(conversation, thread_id, "🚀 <b>已发送快捷话术【#{canned.short_code}】给客户</b>:\n#{CGI.escapeHTML(canned.content)}")
-        true
-      else
-        false
-      end
+      return true unless canned
+
+      process_telegram_reply(conversation, msg.merge(text: canned.content))
+      true
     end
   end
 
   def handle_assign_command(conversation, thread_id, cmd_args)
-    account = conversation.account
-    users = account.users.to_a
+    users = conversation.inbox.members.to_a
 
     if cmd_args.blank?
       lines = users.map { |u| "• <code>/assign #{u.email}</code> (#{u.name})" }
@@ -271,34 +317,10 @@ class Webhooks::TelegramRelayController < ActionController::API
     end
 
     if target_user.present?
-      conversation.update!(assignee: target_user)
+      conversation.update!(assignee: target_user, status: :open)
       send_bot_topic_message(conversation, thread_id, "🤝 <b>会话已成功转接！</b>\n当前会话已指派给客服: <b>#{CGI.escapeHTML(target_user.name)}</b> (<code>#{target_user.email}</code>)")
     else
       send_bot_topic_message(conversation, thread_id, "⚠️ 未找到匹配的客服【#{CGI.escapeHTML(cmd_args)}】，可发送 <code>/assign</code> 查看全部客服列表。")
-    end
-  end
-
-  def handle_bind_command(conversation, thread_id, from, email_arg)
-    account = conversation.account
-    from_id = from[:id].to_s
-    from_username = from[:username].to_s.sub(/^@/, '')
-    from_name = [from[:first_name], from[:last_name]].compact.join(' ').presence || from_username || "TG-#{from_id.last(4)}"
-
-    if email_arg.blank?
-      send_bot_topic_message(conversation, thread_id, "⚠️ 请提供您的 Chatwoot 后台登录邮箱，例如: <code>/bind kf1@example.com</code>")
-      return
-    end
-
-    target_user = account.users.find_by('lower(email) = ?', email_arg.downcase)
-    if target_user.present?
-      attrs = (target_user.custom_attributes || {}).merge(
-        'telegram_user_id' => from_id,
-        'telegram_username' => from_username
-      )
-      target_user.update_column(:custom_attributes, attrs)
-      send_bot_topic_message(conversation, thread_id, "✅ <b>客服身份绑定成功！</b>\n已将 Telegram 用户 <b>#{CGI.escapeHTML(from_name)}</b> 绑定至后台客服：<code>#{target_user.email}</code> (#{target_user.name})。后续您的所有发言将以此客服身份同步给客户与后台。")
-    else
-      send_bot_topic_message(conversation, thread_id, "⚠️ 系统中未找到邮箱为 <code>#{CGI.escapeHTML(email_arg)}</code> 的客服账号，请检查拼写或在后台确认。")
     end
   end
 
@@ -323,36 +345,15 @@ class Webhooks::TelegramRelayController < ActionController::API
     HTTParty.post(Telegram::ForumRelayService.api_url('deleteMessage', account), body: { chat_id: gid, message_id: msg[:message_id] }) rescue nil
   end
 
-  def find_agent_for_telegram_sender(account, from)
-    return nil if account.blank? || from.blank?
+  def relay_agent(conversation, from)
+    return if from.blank? || from[:is_bot] || !from[:id].to_s.match?(/\A[1-9]\d*\z/)
 
-    from_id = from[:id].to_s
-    from_username = from[:username].to_s.downcase.sub(/^@/, '')
-    from_full_name = [from[:first_name], from[:last_name]].compact.join(' ').strip
+    account = conversation.account
+    mapping = account.settings['telegram_relay_bindings'].to_s.lines.map(&:strip).find { |line| line.start_with?("#{from[:id]}=") }
+    return unless mapping
 
-    users = account.users.to_a
-
-    # 1. Match by custom_attributes['telegram_user_id']
-    match = users.find { |u| u.custom_attributes&.dig('telegram_user_id').to_s == from_id }
-    return match if match.present?
-
-    # 2. Match by custom_attributes['telegram_username']
-    if from_username.present?
-      match = users.find { |u| u.custom_attributes&.dig('telegram_username').to_s.downcase == from_username }
-      return match if match.present?
-
-      # 3. Match by email prefix
-      match = users.find { |u| u.email.to_s.split('@').first.downcase == from_username }
-      return match if match.present?
-    end
-
-    # 4. Match by user display name or full name
-    if from_full_name.present?
-      match = users.find { |u| u.name.to_s.downcase == from_full_name.downcase || u.display_name.to_s.downcase == from_full_name.downcase }
-      return match if match.present?
-    end
-
-    nil
+    member = account.account_users.find_by(user_id: mapping.split('=').last)
+    member.user if member && (member.administrator? || conversation.inbox.members.exists?(member.user_id))
   end
 
   def self.register_telegram_commands(bot_token, group_id = nil)
@@ -363,7 +364,6 @@ class Webhooks::TelegramRelayController < ActionController::API
       { command: 'info', description: '📊 刷新客户画像与订阅详情' },
       { command: 'assign', description: '👥 会话转接: /assign <客服名或邮箱>' },
       { command: 'block', description: '🚫 拉黑并屏蔽访客: /block' },
-      { command: 'bind', description: '🔗 绑定客服账号: /bind <后台邮箱>' },
       { command: 'del', description: '🗑️ 撤回消息: 回复消息发送 /del' },
       { command: 'reopen', description: '🔄 重新打开已解决会话' },
       { command: 'canned', description: '📋 查看快捷回复话术列表' },
@@ -395,8 +395,8 @@ class Webhooks::TelegramRelayController < ActionController::API
 
     { 'ok' => true, 'scopes_updated' => scopes.size, 'results' => results }
   rescue StandardError => e
-    Rails.logger.warn "Failed to register telegram commands: #{e.message}"
-    { 'ok' => false, 'error' => e.message }
+    Rails.logger.warn "Failed to register telegram commands: #{e.class.name}"
+    { 'ok' => false, 'error' => e.class.name }
   end
 
   def sync_commands
@@ -408,7 +408,7 @@ class Webhooks::TelegramRelayController < ActionController::API
     res = self.class.register_telegram_commands(bot_token, group_id)
     render json: { ok: res['ok'] == true, telegram_response: res }
   rescue StandardError => e
-    render json: { ok: false, error: e.message }, status: :unprocessable_entity
+    render json: { ok: false, error: e.class.name }, status: :unprocessable_entity
   end
 
   def setup_webhook
@@ -417,11 +417,12 @@ class Webhooks::TelegramRelayController < ActionController::API
     group_id = params[:group_id].presence || Telegram::ForumRelayService.group_id(account)
     return render json: { ok: false, error: '未配置 Telegram 机器人 Token' }, status: :unprocessable_entity if bot_token.blank?
 
-    frontend_url = ENV.fetch('FRONTEND_URL', request.base_url)
+    frontend_url = ENV.fetch('FRONTEND_URL')
     webhook_url = "#{frontend_url}/webhooks/telegram_relay"
 
     res = HTTParty.post("https://api.telegram.org/bot#{bot_token}/setWebhook", body: {
       url: webhook_url,
+      secret_token: relay_secret(bot_token),
       allowed_updates: ['message', 'edited_message', 'callback_query']
     })
 
@@ -434,7 +435,7 @@ class Webhooks::TelegramRelayController < ActionController::API
       telegram_response: res.parsed_response
     }
   rescue StandardError => e
-    render json: { ok: false, error: e.message }, status: :unprocessable_entity
+    render json: { ok: false, error: e.class.name }, status: :unprocessable_entity
   end
 
   def check_status
@@ -497,7 +498,7 @@ class Webhooks::TelegramRelayController < ActionController::API
       group: group_check
     }
   rescue StandardError => e
-    render json: { configured: false, ok: false, error: e.message }
+    render json: { configured: false, ok: false, error: e.class.name }
   end
 
   private
@@ -512,7 +513,7 @@ class Webhooks::TelegramRelayController < ActionController::API
     self.class.register_telegram_commands(bot_token, group_id)
     Rails.cache.write(cache_key, true, expires_in: 1.day)
   rescue StandardError => e
-    Rails.logger.warn "Failed to auto-register telegram commands: #{e.message}"
+    Rails.logger.warn "Failed to auto-register telegram commands: #{e.class.name}"
   end
 
   def send_bot_topic_message(conversation, thread_id, html_text)
@@ -528,7 +529,7 @@ class Webhooks::TelegramRelayController < ActionController::API
       parse_mode: 'HTML'
     })
   rescue StandardError => e
-    Rails.logger.warn "Failed to send bot topic message: #{e.message}"
+    Rails.logger.warn "Failed to send bot topic message: #{e.class.name}"
   end
 
   def process_telegram_reply(conversation, msg)
@@ -548,8 +549,8 @@ class Webhooks::TelegramRelayController < ActionController::API
     end
 
     from = msg[:from] || {}
-    matched_agent = find_agent_for_telegram_sender(conversation.account, from)
-    agent = matched_agent || conversation.assignee || conversation.account.users.first
+    agent = @relay_agent
+    return unless agent
 
     from_full_name = [from[:first_name], from[:last_name]].compact.join(' ').strip
     tg_name = from_full_name.presence || (from[:username].present? ? "@#{from[:username]}" : "TG-#{from[:id].to_s.last(4)}")
@@ -597,7 +598,17 @@ class Webhooks::TelegramRelayController < ActionController::API
       message.content = nil
     end
 
-    message.save!
+    result = conversation.with_lock do
+      next if conversation.messages.exists?(source_id: message.source_id)
+
+      if conversation.assignee_id && conversation.assignee_id != agent.id
+        next :conflict
+      end
+
+      conversation.update!(status: :open, assignee: agent) unless conversation.open? && conversation.assignee_id == agent.id
+      message.save!
+    end
+    send_bot_topic_message(conversation, msg[:message_thread_id], '其他客服正在接待，请先接管。') if result == :conflict
   end
 
   def attach_photo(message, photo_array)
@@ -698,6 +709,6 @@ class Webhooks::TelegramRelayController < ActionController::API
       }
     )
   rescue StandardError => e
-    Rails.logger.warn "Failed to download and attach file from Telegram: #{e.message}"
+    Rails.logger.warn "Failed to download and attach file from Telegram: #{e.class.name}"
   end
 end

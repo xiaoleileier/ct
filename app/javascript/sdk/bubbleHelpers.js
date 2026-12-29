@@ -10,7 +10,6 @@ import { dispatchWindowEvent } from 'shared/helpers/CustomEventHelper';
 export const bubbleSVG =
   'M240.808 240.808H122.123C56.6994 240.808 3.45695 187.562 3.45695 122.122C3.45695 56.7031 56.6994 3.45697 122.124 3.45697C187.566 3.45697 240.808 56.7031 240.808 122.122V240.808Z';
 
-export const body = document.getElementsByTagName('body')[0];
 export const widgetHolder = document.createElement('div');
 
 export const bubbleHolder = document.createElement('div');
@@ -68,7 +67,7 @@ export const createBubbleHolder = hideMessageBubble => {
   addClasses(bubbleHolder, 'woot--bubble-holder');
   bubbleHolder.id = 'cw-bubble-holder';
   bubbleHolder.dataset.turboPermanent = true;
-  body.appendChild(bubbleHolder);
+  document.body.appendChild(bubbleHolder);
 };
 
 const handleBubbleToggle = newIsOpen => {
@@ -98,7 +97,14 @@ export const onBubbleClick = (props = {}) => {
 };
 
 export const onClickChatBubble = () => {
-  bubbleHolder.addEventListener('click', onBubbleClick);
+  bubbleHolder.addEventListener('click', () => {
+    if (window.$chatwoot.isOpen && IFrameHelper.reminderArmed) {
+      IFrameHelper.reminderArmed = false;
+      IFrameHelper.sendMessage('request-close');
+      return;
+    }
+    onBubbleClick();
+  });
 };
 
 export const addUnreadClass = () => {

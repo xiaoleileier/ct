@@ -17,6 +17,14 @@ class Api::V1::AccountsController < Api::BaseController
               with: :render_error_response
 
   def show
+    if params[:support_metrics] == '1'
+      return head :forbidden unless @current_account_user.administrator?
+
+      days = params[:days].to_i
+      days = 1 unless [7, 30].include?(days)
+      return render json: Widget::SupportMetrics.dashboard(@account, days: days, questions: params[:questions] == '1')
+    end
+
     @latest_chatwoot_version = ::Redis::Alfred.get(::Redis::Alfred::LATEST_CHATWOOT_VERSION)
     render 'api/v1/accounts/show', format: :json
   end
@@ -95,10 +103,24 @@ class Api::V1::AccountsController < Api::BaseController
   def settings_params
     nested = params[:settings].is_a?(ActionController::Parameters) || params[:settings].is_a?(Hash) ? params[:settings] : {}
     merged = params.merge(nested)
+    merged.delete(:telegram_relay_bot_token) if merged[:telegram_relay_bot_token].blank?
+    validate_relay_bindings(merged[:telegram_relay_bindings]) if merged[:telegram_relay_bindings].present?
     merged.permit(
       :auto_resolve_after, :auto_resolve_message, :auto_resolve_ignore_waiting, :audio_transcriptions, :auto_resolve_label,
-      :telegram_relay_bot_token, :telegram_relay_group_id, :telegram_relay_enabled, :widget_hot_questions, :telegram_group_url
+      :telegram_support_digest, :telegram_relay_bindings, :telegram_relay_bot_token, :telegram_relay_group_id, :telegram_relay_enabled,
+      :widget_hot_questions, :telegram_group_url,
+      :widget_load_mode, widget_profile_fields: [],
+      telegram_reminder: [:enabled, :on_close, :wait_seconds, :handoff_seconds, :cooldown_hours, :title, :description, :join_label, :stay_label]
     )
+  end
+
+  def validate_relay_bindings(value)
+    pairs = value.to_s.lines.map(&:strip).reject(&:empty?)
+    raise ActionController::BadRequest unless pairs.all? { |line| line.match?(/\A[1-9]\d{0,18}=[1-9]\d{0,17}\z/) }
+
+    bindings = pairs.to_h { |line| line.split('=') }
+    ids = bindings.values.map(&:to_i).uniq
+    raise ActionController::BadRequest unless bindings.size == pairs.size && @account.users.where(id: ids).count == ids.size
   end
 
   def check_signup_enabled

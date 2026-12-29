@@ -61,20 +61,35 @@ class Channel::WebWidget < ApplicationRecord
   end
 
   def web_widget_script
+    mode = inbox.account.settings&.dig('widget_load_mode')
+    mode = 'smart' unless %w[click realtime].include?(mode)
     "
     <script>
       (function(d,t) {
         var BASE_URL=\"#{ENV.fetch('FRONTEND_URL', '')}\";
-        var g=d.createElement(t),s=d.getElementsByTagName(t)[0];
-        g.src=BASE_URL+\"/packs/js/sdk.js\";
-        g.async = true;
-        s.parentNode.insertBefore(g,s);
-        g.onload=function(){
+        window.chatwootSettings = Object.assign({loadMode: '#{mode}'}, window.chatwootSettings);
+        var attempts=0;
+        function start(){
           window.chatwootSDK.run({
             websiteToken: '#{website_token}',
             baseUrl: BASE_URL
-          })
+          });
         }
+        if (window.chatwootSDK && window.chatwootSDK.run) return start();
+        function load(){
+          var g=d.createElement(t),s=d.getElementsByTagName(t)[0];
+          g.src=BASE_URL+\"/packs/js/sdk.js\";
+          g.async = true;
+          if (window.chatwootSettings.loadMode === 'realtime') g.fetchPriority = 'high';
+          g.onerror=function(){
+            g.remove();
+            if (++attempts < 3) return setTimeout(load, 750 * attempts);
+            window.dispatchEvent(new CustomEvent('chatwoot:error',{detail:{type:'sdk_load_failed'}}));
+          };
+          g.onload=start;
+          s.parentNode.insertBefore(g,s);
+        }
+        load();
       })(document,\"script\");
     </script>
     "

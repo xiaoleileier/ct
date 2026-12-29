@@ -73,28 +73,29 @@ export const onLocationChange = ({ referrerURL, referrerHost }) => {
 
 export const onLocationChangeListener = () => {
   let oldHref = document.location.href;
-  const referrerHost = document.location.host;
-  const config = {
+  const notify = () => {
+    oldHref = document.location.href;
+    onLocationChange({
+      referrerURL: oldHref,
+      referrerHost: document.location.host,
+    });
+  };
+  notify();
+
+  const checkLocation = () => {
+    if (!window.document || document.visibilityState === 'hidden') return;
+    if (oldHref !== document.location.href) notify();
+  };
+  document.addEventListener('visibilitychange', checkLocation);
+  if (window.navigation) {
+    window.navigation.addEventListener('currententrychange', checkLocation);
+    return;
+  }
+
+  window.addEventListener('popstate', checkLocation);
+  window.addEventListener('hashchange', checkLocation);
+  new MutationObserver(checkLocation).observe(document.body, {
     childList: true,
     subtree: true,
-  };
-  onLocationChange({
-    referrerURL: oldHref,
-    referrerHost,
   });
-
-  const bodyList = document.querySelector('body');
-  const observer = new MutationObserver(mutations => {
-    mutations.forEach(() => {
-      if (oldHref !== document.location.href) {
-        oldHref = document.location.href;
-        onLocationChange({
-          referrerURL: oldHref,
-          referrerHost,
-        });
-      }
-    });
-  });
-
-  observer.observe(bodyList, config);
 };

@@ -1,4 +1,9 @@
-json.settings resource.settings
+settings = resource.settings.to_h.except('telegram_relay_bot_token', 'telegram_relay_bindings')
+if @current_account_user&.administrator? && @current_account_user.account_id == resource.id
+  settings['telegram_relay_configured'] = resource.settings.to_h['telegram_relay_bot_token'].present?
+  settings['telegram_relay_bindings'] = resource.settings.to_h['telegram_relay_bindings']
+end
+json.settings settings
 json.created_at resource.created_at
 if resource.custom_attributes.present?
   json.custom_attributes do

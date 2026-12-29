@@ -22,13 +22,12 @@ class Captain::Tools::SearchDocumentationService < Captain::Tools::BaseService
 
   def execute(arguments)
     query = arguments['search_query']
-    Rails.logger.info { "#{self.class.name}: #{query}" }
 
     responses = begin
       base_scope = assistant.account.captain_assistant_responses.where(
         'assistant_id = ? OR assistant_id IS NULL', assistant.id
       )
-      base_scope.search(query)
+      base_scope.where(status: 1).search(query)
     rescue StandardError => e
       Rails.logger.warn "SearchDocumentationService search error: #{e.message}"
       []

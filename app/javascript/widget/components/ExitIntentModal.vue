@@ -1,105 +1,173 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useStore } from 'vuex';
+import { reminderDefaults } from 'shared/constants/telegramReminder';
+import { IFrameHelper } from '../helpers/utils';
+import { MESSAGE_TYPE } from '../helpers/constants';
+import {
+  CLOSE_REQUEST,
+  rememberReminder,
+  telegramUrl,
+  wasReminded,
+} from '../helpers/telegramReminder';
 
-const emit = defineEmits(['close']);
-
-const isVisible = ref(false);
-
-const tgUrl = computed(() => {
-  const customUrl = window.chatwootWebChannel?.telegramGroupUrl;
-  return customUrl && customUrl.trim() ? customUrl.trim() : 'https://t.me/';
+const store = useStore();
+const channel = window.chatwootWebChannel;
+const settings = { ...reminderDefaults, ...channel.telegramReminder };
+const url = telegramUrl(channel.telegramGroupUrl);
+const key = `cw:telegram-reminder:${channel.websiteToken}`;
+const visible = ref(false);
+const pageVisible = ref(document.visibilityState !== 'hidden');
+const closing = ref(false);
+const open = computed(
+  () => !IFrameHelper.isIFrame() || store.getters['appConfig/getIsWidgetOpen']
+);
+const waiting = computed(() => {
+  if (!settings.enabled || !url || !open.value || !pageVisible.value)
+    return null;
+  const { id, status } = store.state.conversationAttributes;
+  if (
+    !id ||
+    status !== 'open' ||
+    store.getters['conversation/getIsAgentTyping']
+  )
+    return null;
+  const last = store.getters['conversation/getLastMessage'];
+  if (
+    last.conversation_id !== id ||
+    last.private ||
+    last.content_attributes?.deleted ||
+    ['failed', 'in_progress'].includes(last.status)
+  )
+    return null;
+  const handoff =
+    [MESSAGE_TYPE.OUTGOING, 'outgoing'].includes(last.message_type) &&
+    last.content_attributes?.captain_handoff;
+  if (
+    !handoff &&
+    ![MESSAGE_TYPE.INCOMING, 'incoming'].includes(last.message_type)
+  )
+    return null;
+  const age = Date.now() - Number(last.created_at) * 1000;
+  if (!Number.isFinite(age) || age > 86400000) return null;
+  return last;
 });
-
-const handleMouseLeave = e => {
-  if (e.clientY <= 12) {
-    checkAndShow();
-  }
-};
-
-const checkAndShow = () => {
-  if (sessionStorage.getItem('cw_exit_intent_shown')) return;
-  isVisible.value = true;
-  sessionStorage.setItem('cw_exit_intent_shown', 'true');
-};
-
-const close = () => {
-  isVisible.value = false;
-  emit('close');
-};
-
-const handleJoinTelegram = () => {
-  close();
-  if (tgUrl.value) {
-    window.open(tgUrl.value, '_blank', 'noopener,noreferrer');
-  }
-};
-
-const handleContinueChat = () => {
-  close();
-  const input = document.getElementById('chat-input');
-  if (input) input.focus();
-};
-
-let waitTimer = null;
-
+let timer;
+function armClose(armed) {
+  if (IFrameHelper.isIFrame())
+    IFrameHelper.sendMessage({ event: 'reminderArmed', armed });
+}
+function show(onClose = false) {
+  if (
+    !waiting.value ||
+    visible.value ||
+    wasReminded(key, settings.cooldown_hours)
+  )
+    return false;
+  clearTimeout(timer);
+  rememberReminder(key);
+  armClose(false);
+  closing.value = onClose;
+  visible.value = true;
+  return true;
+}
+function beforeClose(event) {
+  if (settings.on_close && show(true)) event.preventDefault();
+}
+function dismiss() {
+  visible.value = false;
+  if (closing.value) IFrameHelper.sendMessage({ event: 'closeWindow' });
+}
+function stay() {
+  visible.value = false;
+  document.getElementById('chat-input')?.focus();
+}
+function join() {
+  rememberReminder(key, true);
+  dismiss();
+}
+function syncVisibility() {
+  pageVisible.value = document.visibilityState !== 'hidden';
+}
+watch(
+  waiting,
+  message => {
+    clearTimeout(timer);
+    visible.value = false;
+    armClose(false);
+    if (!message || wasReminded(key, settings.cooldown_hours)) return;
+    const seconds = message.content_attributes?.captain_handoff
+      ? settings.handoff_seconds
+      : settings.wait_seconds;
+    const elapsed = Math.max(0, Date.now() - Number(message.created_at) * 1000);
+    if (settings.on_close) armClose(true);
+    timer = setTimeout(() => show(), Math.max(0, seconds * 1000 - elapsed));
+  },
+  { immediate: true }
+);
 onMounted(() => {
-  document.addEventListener('mouseleave', handleMouseLeave);
-  // 用户在聊天窗口停留或等待 60 秒后，自动提醒一次防失联加群
-  waitTimer = setTimeout(() => {
-    checkAndShow();
-  }, 60000);
+  window.addEventListener(CLOSE_REQUEST, beforeClose);
+  document.addEventListener('visibilitychange', syncVisibility);
 });
-
 onUnmounted(() => {
-  document.removeEventListener('mouseleave', handleMouseLeave);
-  if (waitTimer) clearTimeout(waitTimer);
+  clearTimeout(timer);
+  armClose(false);
+  window.removeEventListener(CLOSE_REQUEST, beforeClose);
+  document.removeEventListener('visibilitychange', syncVisibility);
 });
 </script>
-
 <template>
   <div
-    v-if="isVisible"
-    class="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-200"
+    v-if="visible"
+    class="absolute inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    @keydown.esc.stop="dismiss"
   >
-    <div
-      class="w-full max-w-xs bg-white dark:bg-n-solid-2 rounded-2xl p-5 shadow-2xl border border-n-weak flex flex-col items-center text-center relative zoom-in-95 duration-200"
+    <section
+      role="dialog"
+      aria-labelledby="cw-invite-title"
+      class="relative flex max-h-full w-full max-w-xs flex-col gap-3 overflow-auto rounded-2xl border border-n-weak bg-n-background p-5 text-center shadow-xl"
     >
       <button
         type="button"
-        class="absolute top-3 right-3 text-n-slate-9 hover:text-n-slate-12 p-1 rounded-full cursor-pointer transition-colors"
-        @click="close"
+        class="absolute end-3 top-3 text-n-slate-11"
+        :aria-label="$t('UNREAD_VIEW.CLOSE_MESSAGES_BUTTON')"
+        @click="dismiss"
       >
         <span class="i-lucide-x size-4" />
       </button>
-
-      <div class="size-12 rounded-full bg-sky-500/10 flex items-center justify-center text-sky-500 mb-3 shadow-xs">
-        <span class="i-lucide-send size-6" />
-      </div>
-
-      <h3 class="text-base font-bold text-n-slate-12 mb-1.5 flex items-center justify-center gap-1.5">
-        <span>防失联 & 官方服务群提醒</span>
+      <span class="i-lucide-send mx-auto size-7 text-n-blue-text" />
+      <h3
+        id="cw-invite-title"
+        class="break-words text-base font-semibold text-n-slate-12"
+      >
+        {{ settings.title || $t('TELEGRAM_REMINDER.TITLE') }}
       </h3>
-      <p class="text-xs text-n-slate-10 leading-relaxed mb-4 text-center">
-        客服已收到您的咨询正在加紧为您接入。为防网页关闭后失联，建议您提前加入官方 Telegram 交流群，实时获取最新节点维护公告与备用域名！
+      <p class="whitespace-pre-line break-words text-sm text-n-slate-11">
+        {{ settings.description || $t('TELEGRAM_REMINDER.DESCRIPTION') }}
       </p>
-
-      <div class="flex flex-col gap-2 w-full">
-        <button
-          type="button"
-          class="w-full py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-medium text-xs shadow-md shadow-sky-500/20 transition-all cursor-pointer flex items-center justify-center gap-1.5"
-          @click="handleJoinTelegram"
-        >
-          <span class="i-lucide-send size-3.5" />
-          👉 加入 Telegram 官方群 / 频道
-        </button>
-        <button
-          type="button"
-          class="w-full py-2 px-3 rounded-xl border border-n-weak bg-n-slate-2 dark:bg-n-solid-3 text-n-slate-11 hover:text-n-slate-12 text-xs font-medium transition-all cursor-pointer"
-          @click="handleContinueChat"
-        >
-          留在本页继续等待客服
-        </button>
-      </div>
-    </div>
+      <a
+        :href="url"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="break-words rounded-xl !bg-woot-700 px-3 py-2.5 text-sm font-semibold !text-white !no-underline hover:!bg-woot-800 active:!bg-woot-900"
+        @click="join"
+        >{{ settings.join_label || $t('TELEGRAM_REMINDER.JOIN') }}</a
+      >
+      <button
+        type="button"
+        class="break-words rounded-xl bg-n-slate-2 px-3 py-2 text-sm text-n-slate-12"
+        @click="stay"
+      >
+        {{ settings.stay_label || $t('TELEGRAM_REMINDER.STAY') }}
+      </button>
+      <button
+        v-if="closing"
+        type="button"
+        class="text-xs text-n-slate-11"
+        @click="dismiss"
+      >
+        {{ $t('TELEGRAM_REMINDER.CLOSE') }}
+      </button>
+    </section>
   </div>
 </template>

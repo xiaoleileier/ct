@@ -1,10 +1,6 @@
-const getUuid = () =>
-  'xxxxxxxx4xxx'.replace(/[xy]/g, c => {
-    // eslint-disable-next-line
-    const r = (Math.random() * 16) | 0;
-    // eslint-disable-next-line
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-
-export default getUuid;
+export default function getUuid() {
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
+}

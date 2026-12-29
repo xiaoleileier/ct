@@ -9,7 +9,7 @@ class Api::V1::Widget::BaseController < ApplicationController
 
   def conversations
     if @contact_inbox.hmac_verified?
-      verified_contact_inbox_ids = @contact.contact_inboxes.where(inbox_id: auth_token_params[:inbox_id], hmac_verified: true).map(&:id)
+      verified_contact_inbox_ids = @contact.contact_inboxes.where(inbox_id: auth_token_params[:inbox_id], hmac_verified: true).select(:id)
       @conversations = @contact.conversations.where(contact_inbox_id: verified_contact_inbox_ids)
     else
       @conversations = @contact_inbox.conversations.where(inbox_id: auth_token_params[:inbox_id])
@@ -17,7 +17,10 @@ class Api::V1::Widget::BaseController < ApplicationController
   end
 
   def conversation
-    @conversation ||= conversations.last
+    return @conversation if @conversation
+
+    display_id = request.headers['X-Widget-Conversation-Id']
+    @conversation = display_id.present? ? conversations.find_by!(display_id: display_id) : conversations.last
   end
 
   def create_conversation

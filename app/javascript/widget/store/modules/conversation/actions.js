@@ -13,41 +13,115 @@ import {
 import { ON_CONVERSATION_CREATED } from 'widget/constants/widgetBusEvents';
 import { createTemporaryMessage, getNonDeletedMessages } from './helpers';
 import { emitter } from 'shared/helpers/mitt';
+import {
+  SET_CONVERSATION_ATTRIBUTES,
+  CLEAR_CONVERSATION_ATTRIBUTES,
+} from '../../types';
+
+// Clearing a thread replaces its meta object. Ignore late responses from the previous thread.
+const setAttributes = (commit, conversation) => {
+  commit(
+    `conversationAttributes/${SET_CONVERSATION_ATTRIBUTES}`,
+    conversation,
+    { root: true }
+  );
+};
+
 export const actions = {
-  createConversation: async ({ commit, dispatch }, params) => {
+  openConversation: async ({ state, commit }, conversationId) => {
+    const current = state.meta;
+    const { data } = await getMessagesAPI({ conversationId });
+    if (current !== state.meta || data.meta.id !== conversationId) return false;
+    commit('clearConversations');
+    setAttributes(commit, data.meta);
+    commit('setMetaUserLastSeenAt', data.meta.contact_last_seen_at);
+    commit(
+      'setMessagesInConversation',
+      getNonDeletedMessages({ messages: data.payload })
+    );
+    return true;
+  },
+  createConversation: async ({ state, commit }, params) => {
+    const current = state?.meta;
+    if (state?.uiFlags?.isCreating) return;
     commit('setConversationUIFlag', { isCreating: true });
     try {
       const { data } = await createConversationAPI(params);
+      if (current !== state?.meta) return;
+      if (data.id) {
+        commit('clearConversations');
+        setAttributes(commit, data);
+      }
       const { messages } = data;
       const [message = {}] = messages;
       commit('pushMessageToConversation', message);
-      dispatch('conversationAttributes/getAttributes', {}, { root: true });
       // Emit event to notify that conversation is created and show the chat screen
       emitter.emit(ON_CONVERSATION_CREATED);
     } catch (error) {
-      // Ignore error
+      if (current === state?.meta)
+        commit('setConversationUIFlag', { createFailed: true });
     } finally {
       commit('setConversationUIFlag', { isCreating: false });
     }
   },
+  retryOffline: async ({ state, rootState, dispatch }) => {
+    const current = state.meta;
+    const token = window.authToken;
+    const thread = rootState.conversationAttributes.id;
+    if (!thread || !token) return;
+    const pending = Object.values(state.conversations)
+      .filter(item => item.offline && item.status === 'failed')
+      .sort((a, b) => a.created_at - b.created_at);
+    for (const message of pending) {
+      if (
+        current !== state.meta ||
+        thread !== rootState.conversationAttributes.id ||
+        token !== window.authToken ||
+        !navigator.onLine
+      )
+        break;
+      if (state.conversations[message.id] !== message) continue;
+      await dispatch('retryMessage', message);
+    }
+  },
+  retryMessage: ({ dispatch }, message) =>
+    message.retryUpload
+      ? dispatch('sendAttachment', message.retryUpload)
+      : dispatch('sendMessageWithData', message),
   sendMessage: async ({ dispatch }, params) => {
     const { content, replyTo } = params;
     const message = createTemporaryMessage({ content, replyTo });
-    dispatch('sendMessageWithData', message);
+    return dispatch('sendMessageWithData', message);
   },
-  sendMessageWithData: async ({ commit }, message) => {
+  sendMessageWithData: async ({ state, commit, rootState }, message) => {
+    const current = state?.meta;
     const { id, content, replyTo, meta = {} } = message;
 
-    commit('pushMessageToConversation', message);
+    if (state?.conversations?.[id]?.status === 'in_progress') return;
+    commit('pushMessageToConversation', { ...message, status: 'in_progress' });
     commit('updateMessageMeta', { id, meta: { ...meta, error: '' } });
     try {
-      const { data } = await sendMessageAPI(content, replyTo);
+      const { data } = await sendMessageAPI(content, replyTo, id);
+      if (current !== state?.meta) return;
 
-      // [VITE] Don't delete this manually, since `pushMessageToConversation` does the replacement for us anyway
-      // commit('deleteMessage', message.id);
+      if (
+        data.conversation_id &&
+        rootState &&
+        !rootState.conversationAttributes.id
+      )
+        setAttributes(commit, {
+          id: data.conversation_id,
+          status: data.conversation_status,
+        });
       commit('pushMessageToConversation', { ...data, status: 'sent' });
     } catch (error) {
-      commit('pushMessageToConversation', { ...message, status: 'failed' });
+      if (current !== state?.meta) return;
+      if (state?.conversations && !state.conversations[id]) return;
+      commit('pushMessageToConversation', {
+        ...message,
+        status: 'failed',
+        ...(!navigator.onLine && { offline: true }),
+      });
       commit('updateMessageMeta', {
         id,
         meta: { ...meta, error: '' },
@@ -59,7 +133,8 @@ export const actions = {
     commit('setLastMessageId');
   },
 
-  sendAttachment: async ({ commit }, params) => {
+  sendAttachment: async ({ state, commit, rootState }, params) => {
+    const current = state?.meta;
     const {
       attachment: { thumbUrl, fileType },
       meta = {},
@@ -74,16 +149,42 @@ export const actions = {
       attachments: [attachment],
       replyTo: params.replyTo,
     });
+    if (state?.conversations?.[params.echoId]?.status === 'in_progress') return;
+    if (params.echoId) tempMessage.id = params.echoId;
+    const upload = { ...params, echoId: tempMessage.id };
     commit('pushMessageToConversation', tempMessage);
     try {
-      const { data } = await sendAttachmentAPI(params);
+      const { data } = await sendAttachmentAPI(upload);
+      if (thumbUrl?.startsWith('blob:')) URL.revokeObjectURL(thumbUrl);
+      if (current !== state?.meta) return;
       commit('updateAttachmentMessageStatus', {
         message: data,
         tempId: tempMessage.id,
       });
+      if (
+        data.conversation_id &&
+        rootState &&
+        !rootState.conversationAttributes.id
+      )
+        setAttributes(commit, {
+          id: data.conversation_id,
+          status: data.conversation_status,
+        });
       commit('pushMessageToConversation', { ...data, status: 'sent' });
     } catch (error) {
-      commit('pushMessageToConversation', { ...tempMessage, status: 'failed' });
+      if (
+        current !== state?.meta ||
+        (state?.conversations && !state.conversations[tempMessage.id])
+      ) {
+        if (thumbUrl?.startsWith('blob:')) URL.revokeObjectURL(thumbUrl);
+        return;
+      }
+      commit('pushMessageToConversation', {
+        ...tempMessage,
+        status: 'failed',
+        retryUpload: upload,
+        offline: !navigator.onLine,
+      });
       commit('updateMessageMeta', {
         id: tempMessage.id,
         meta: { ...meta, error: '' },
@@ -91,18 +192,22 @@ export const actions = {
       // Show error
     }
   },
-  fetchOldConversations: async ({ commit }, { before } = {}) => {
+  fetchOldConversations: async ({ state, commit }, { before } = {}) => {
+    const current = state?.meta;
     try {
       commit('setConversationListLoading', true);
       const {
         data: { payload, meta },
       } = await getMessagesAPI({ before });
+      if (current !== state?.meta) return;
+      if (!before && meta.id) setAttributes(commit, meta);
       const { contact_last_seen_at: lastSeen } = meta;
       const formattedMessages = getNonDeletedMessages({ messages: payload });
       commit('conversation/setMetaUserLastSeenAt', lastSeen, { root: true });
       commit('setMessagesInConversation', formattedMessages);
       commit('setConversationListLoading', false);
     } catch (error) {
+      if (current !== state?.meta) return;
       commit('setConversationListLoading', false);
     }
   },
@@ -114,6 +219,7 @@ export const actions = {
       const {
         data: { payload, meta },
       } = await getMessagesAPI({ after: lastMessageId });
+      if (conversations !== state.conversations) return;
 
       const { contact_last_seen_at: lastSeen } = meta;
       const formattedMessages = getNonDeletedMessages({ messages: payload });
@@ -122,6 +228,8 @@ export const actions = {
       );
       if (!missingMessages.length) return;
       missingMessages.forEach(message => {
+        if (message.source_id?.startsWith('widget:'))
+          delete conversations[message.source_id.slice(7)];
         conversations[message.id] = message;
       });
       // Sort conversation messages by created_at
@@ -138,6 +246,9 @@ export const actions = {
   },
 
   clearConversations: ({ commit }) => {
+    commit(`conversationAttributes/${CLEAR_CONVERSATION_ATTRIBUTES}`, null, {
+      root: true,
+    });
     commit('clearConversations');
   },
 

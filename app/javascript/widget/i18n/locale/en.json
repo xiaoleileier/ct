@@ -1,4 +1,29 @@
 {
+  "NAV": { "HOME": "Home", "MESSAGES": "Messages", "HELP": "Help", "SOUND": "Notification sound" },
+  "TELEGRAM_REMINDER": {
+    "TITLE": "Stay in touch",
+    "DESCRIPTION": "While you wait for a reply, you can join our Telegram group for service announcements. You can also keep waiting here.",
+    "JOIN": "Join Telegram",
+    "STAY": "Continue waiting here",
+    "CLOSE": "Close chat"
+  },
+  "CREATE_FAILED": "Could not confirm delivery. Check your conversations before retrying.",
+  "PROFILE": {
+    "masked_email": "Email",
+    "plan": "Plan",
+    "balance": "Balance",
+    "used_traffic": "Data used",
+    "total_traffic": "Data allowance",
+    "remaining_traffic": "Data remaining",
+    "traffic_percent": "Usage (%)",
+    "expire_time": "Expires",
+    "account_status": "Account status",
+    "site_name": "Site",
+    "TITLE": "My account",
+    "REFRESH": "Refresh account",
+    "last_sync_at": "Last synced",
+    "stale": "Cached data \u00b7 refresh unavailable"
+  },
   "COMPONENTS": {
     "FILE_BUBBLE": {
       "DOWNLOAD": "Download",
@@ -41,6 +66,11 @@
     "THURSDAY": "Thursday",
     "FRIDAY": "Friday",
     "SATURDAY": "Saturday"
+  },
+  "HISTORY": {
+    "MORE": "Show older conversations",
+    "RESOLVED": "Resolved",
+    "ACTIVE": "Active"
   },
   "START_CONVERSATION": "Start Conversation",
   "END_CONVERSATION": "End Conversation",

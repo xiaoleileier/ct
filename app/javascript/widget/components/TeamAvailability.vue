@@ -2,26 +2,22 @@
 import { IFrameHelper } from 'widget/helpers/utils';
 import { CHATWOOT_ON_START_CONVERSATION } from '../constants/sdkEvents';
 import AvailabilityContainer from 'widget/components/Availability/AvailabilityContainer.vue';
-import { useMapGetter } from 'dashboard/composables/store.js';
 
 const props = defineProps({
   availableAgents: { type: Array, default: () => [] },
+  disabled: { type: Boolean, default: false },
   hasConversation: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['startConversation']);
 
-const widgetColor = useMapGetter('appConfig/getWidgetColor');
-
 const startConversation = () => {
   emit('startConversation');
-  if (!props.hasConversation) {
-    IFrameHelper.sendMessage({
-      event: 'onEvent',
-      eventIdentifier: CHATWOOT_ON_START_CONVERSATION,
-      data: { hasConversation: false },
-    });
-  }
+  IFrameHelper.sendMessage({
+    event: 'onEvent',
+    eventIdentifier: CHATWOOT_ON_START_CONVERSATION,
+    data: { hasConversation: props.hasConversation },
+  });
 };
 </script>
 
@@ -33,13 +29,13 @@ const startConversation = () => {
 
     <button
       class="inline-flex items-center gap-1 font-medium text-n-slate-12"
-      :style="{ color: widgetColor }"
+      :disabled="disabled"
       @click="startConversation"
     >
       <span>
         {{
           hasConversation
-            ? $t('CONTINUE_CONVERSATION')
+            ? $t('START_NEW_CONVERSATION')
             : $t('START_CONVERSATION')
         }}
       </span>

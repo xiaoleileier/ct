@@ -107,7 +107,7 @@ export default {
       <div
         v-for="groupedMessage in groupedMessages"
         :key="groupedMessage.date"
-        class="messages-wrap"
+        class="messages-wrap [content-visibility:auto] [contain-intrinsic-size:auto_240px]"
       >
         <DateSeparator :date="groupedMessage.date" />
         <ChatMessage

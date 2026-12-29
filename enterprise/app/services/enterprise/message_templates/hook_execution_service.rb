@@ -12,27 +12,12 @@ module Enterprise::MessageTemplates::HookExecutionService
   private
 
   def schedule_captain_response
-    job_args = [conversation, conversation.inbox.captain_assistant]
-
-    if message.attachments.blank?
-      Captain::Conversation::ResponseBuilderJob.perform_later(*job_args)
-    else
-      wait_time = calculate_attachment_wait_time
-      Captain::Conversation::ResponseBuilderJob.set(wait: wait_time).perform_later(*job_args)
-    end
-  end
-
-  def calculate_attachment_wait_time
-    attachment_count = message.attachments.size
-    base_wait = 1.second
-
-    # Wait longer for more attachments or larger files
-    additional_wait = [attachment_count * 1, MAX_ATTACHMENT_WAIT_SECONDS].min.seconds
-    base_wait + additional_wait
+    wait = (1 + message.attachments.size.clamp(1, MAX_ATTACHMENT_WAIT_SECONDS)).seconds
+    Captain::Conversation::ResponseBuilderJob.set(wait: wait).perform_later(conversation, inbox.captain_assistant, message.id)
   end
 
   def should_process_captain_response?
-    conversation.pending? && message.incoming? && inbox.captain_assistant.present?
+    conversation.pending? && !message.private? && message.incoming? && inbox.captain_assistant.present?
   end
 
   def perform_handoff

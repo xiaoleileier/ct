@@ -18,16 +18,23 @@ class Captain::Assistant::AgentRunnerService
   end
 
   def generate_response(message_history: [])
-    context = build_context(message_history)
     message_to_process = extract_last_user_message(message_history)
+    history = message_history.last&.dig(:role) == 'user' ? message_history[0...-1] : message_history
+    context = build_context(history)
 
     Llm::OpenAiFailover.with_provider(default_model: OpenAiConstants::DEFAULT_MODEL) do |provider|
       apply_agents_config(provider)
       agents = build_and_wire_agents(model: provider[:model])
       runner = Agents::Runner.with_agents(*agents)
       runner = add_callbacks_to_runner(runner) if @callbacks.any?
-      result = runner.run(message_to_process, context: context, max_turns: 100)
+      result = runner.run(message_to_process, context: context, max_turns: 12)
       raise StandardError, result.error.to_s if result.respond_to?(:error) && result.error.present?
+
+      if @conversation && result.respond_to?(:usage) && result.usage.respond_to?(:total_tokens)
+        usage = result.usage
+        Widget::SupportMetrics.usage(@conversation.inbox_id, provider[:model], usage.try(:input_tokens), usage.try(:output_tokens), usage.total_tokens)
+      end
+      next { 'response' => 'conversation_handoff' } if result.context&.dig(:state, :handoff_requested)
 
       process_agent_result(result)
     end
@@ -35,7 +42,7 @@ class Captain::Assistant::AgentRunnerService
     # when running the agent runner service in a rake task, the conversation might not have an account associated
     # for regular production usage, it will run just fine
     ChatwootExceptionTracker.new(e, account: @conversation&.account).capture_exception
-    Rails.logger.error "[Captain V2] AgentRunnerService error: #{e.message}"
+    Rails.logger.error "[Captain V2] AgentRunnerService error: #{e.class}"
     Rails.logger.error e.backtrace.join("\n")
 
     error_response(e.message)
@@ -89,7 +96,6 @@ class Captain::Assistant::AgentRunnerService
 
   # Response formatting methods
   def process_agent_result(result)
-    Rails.logger.info "[Captain V2] Agent result: #{result.inspect}"
     response = format_response(result.output)
 
     # Extract agent name from context
@@ -143,7 +149,10 @@ class Captain::Assistant::AgentRunnerService
 
     if @conversation
       state[:conversation] = @conversation.attributes.symbolize_keys.slice(*CONVERSATION_STATE_ATTRIBUTES)
-      state[:contact] = @conversation.contact.attributes.symbolize_keys.slice(*CONTACT_STATE_ATTRIBUTES) if @conversation.contact
+      if @conversation.contact
+        state[:contact] = @conversation.contact.attributes.symbolize_keys.slice(*CONTACT_STATE_ATTRIBUTES)
+        state[:customer_profile] = Captain::Conversation::ReplyPolicy.new(@conversation).profile
+      end
     end
 
     state

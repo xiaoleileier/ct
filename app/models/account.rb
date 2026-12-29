@@ -38,11 +38,27 @@ class Account < ApplicationRecord
         'auto_resolve_ignore_waiting': { 'type': %w[boolean null] },
         'audio_transcriptions': { 'type': %w[boolean null] },
         'auto_resolve_label': { 'type': %w[string null] },
+        'telegram_relay_bindings': { 'type': %w[string null] },
         'telegram_relay_bot_token': { 'type': %w[string null] },
         'telegram_relay_group_id': { 'type': %w[string null] },
         'telegram_relay_enabled': { 'type': %w[boolean null] },
         'widget_hot_questions': { 'type': %w[string array null] },
-        'telegram_group_url': { 'type': %w[string null] }
+        'telegram_group_url': { 'type': %w[string null] },
+        'telegram_reminder': {
+          'type': 'object',
+          'properties': {
+            'enabled': { 'type': 'boolean' },
+            'on_close': { 'type': 'boolean' },
+            'wait_seconds': { 'type': 'integer', 'minimum': 5, 'maximum': 3600 },
+            'handoff_seconds': { 'type': 'integer', 'minimum': 5, 'maximum': 3600 },
+            'cooldown_hours': { 'type': 'integer', 'minimum': 1, 'maximum': 720 },
+            'title': { 'type': 'string', 'maxLength': 80 },
+            'description': { 'type': 'string', 'maxLength': 500 },
+            'join_label': { 'type': 'string', 'maxLength': 60 },
+            'stay_label': { 'type': 'string', 'maxLength': 60 }
+          },
+          'additionalProperties': false
+        }
       },
     'required': [],
     'additionalProperties': true

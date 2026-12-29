@@ -22,15 +22,16 @@ json.website_channel_config do
   json.widget_color @web_widget.widget_color
   json.working_hours @web_widget.inbox.working_hours
   json.working_hours_enabled @web_widget.inbox.working_hours_enabled
+  json.telegram_reminder @web_widget.account.settings&.dig('telegram_reminder')
   json.telegram_group_url @web_widget.account.settings&.dig('telegram_group_url')
 end
 
 json.contact do
-  json.email @contact.email
+  json.email @contact.email if @contact_inbox.hmac_verified?
   json.id @contact.id
-  json.identifier @contact.identifier
+  json.identifier @contact.identifier if @contact_inbox.hmac_verified?
   json.name @contact.name
-  json.phone_number @contact.phone_number
+  json.phone_number @contact.phone_number if @contact_inbox.hmac_verified?
   json.pubsub_token @contact_inbox.pubsub_token
 end
 

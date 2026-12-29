@@ -1,17 +1,34 @@
 class Api::V1::Widget::ConversationsController < Api::V1::Widget::BaseController
   include Events::Types
+
+  HISTORY_PAGE_SIZE = 20
+
   before_action :render_not_found_if_empty, only: [:toggle_typing, :toggle_status, :set_custom_attributes, :destroy_custom_attributes]
 
   def index
     @conversation = conversation
   end
 
+  def history
+    page = [permitted_params[:page].to_i, 1].max
+    records = conversations.select(:id, :display_id, :status, :created_at).reorder(last_activity_at: :desc, id: :desc)
+                           .offset((page - 1) * HISTORY_PAGE_SIZE).limit(HISTORY_PAGE_SIZE + 1).to_a
+    render json: { items: history_items(records.first(HISTORY_PAGE_SIZE)), has_more: records.size > HISTORY_PAGE_SIZE }
+  end
+
   def create
-    ActiveRecord::Base.transaction do
+    @contact_inbox.with_lock do
+      @contact = @contact_inbox.contact
+      key = permitted_params.dig(:message, :echo_id).to_s
+      source_id = "widget-create:#{key}" if key.match?(/\A[a-zA-Z0-9_-]{8,64}\z/)
+      if source_id
+        @conversation = @contact_inbox.conversations.joins(:messages).find_by(messages: { source_id: source_id })
+        next if @conversation
+      end
+
       process_update_contact
       @conversation = create_conversation
-      conversation.messages.create!(message_params)
-      # TODO: Temporary fix for message type cast issue, since message_type is returning as string instead of integer
+      conversation.messages.create!(message_params.merge(source_id: source_id))
       conversation.reload
     end
   end
@@ -77,6 +94,20 @@ class Api::V1::Widget::ConversationsController < Api::V1::Widget::BaseController
 
   private
 
+  def history_items(records)
+    messages = Message.chat.where(conversation_id: records.map(&:id)).where("messages.content_attributes ->> 'deleted' IS DISTINCT FROM 'true'")
+    previews = messages.reorder(:conversation_id, created_at: :desc, id: :desc)
+                       .select('DISTINCT ON (conversation_id) conversation_id, content, created_at').index_by(&:conversation_id)
+    unread = messages.outgoing.joins(:conversation).reorder(nil)
+                     .where('conversations.contact_last_seen_at IS NULL OR messages.created_at > conversations.contact_last_seen_at')
+                     .group(:conversation_id).count
+    records.map do |record|
+      message = previews[record.id]
+      { id: record.display_id, status: record.status, preview: message&.content.to_s.truncate(100),
+        updated_at: (message&.created_at || record.created_at).to_i, unread_count: unread.fetch(record.id, 0) }
+    end
+  end
+
   def trigger_typing_event(event, typing_text = nil)
     Rails.configuration.dispatcher.dispatch(
       event,
@@ -92,7 +123,7 @@ class Api::V1::Widget::ConversationsController < Api::V1::Widget::BaseController
   end
 
   def permitted_params
-    params.permit(:id, :typing_status, :typing_text, :website_token, :email, contact: [:name, :email, :phone_number],
+    params.permit(:id, :page, :typing_status, :typing_text, :website_token, :email, contact: [:name, :email, :phone_number],
                                                                              message: [:content, :referer_url, :timestamp, :echo_id],
                                                                              custom_attributes: {})
   end

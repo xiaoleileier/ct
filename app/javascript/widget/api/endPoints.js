@@ -14,6 +14,7 @@ const createConversation = params => {
       },
       message: {
         content: params.message,
+        ...(params.echoId && { echo_id: params.echoId }),
         timestamp: new Date().toString(),
         referer_url: referrerURL,
       },
@@ -38,12 +39,13 @@ const sendMessage = (content, replyTo) => {
   };
 };
 
-const sendAttachment = ({ attachment, replyTo = null }) => {
+const sendAttachment = ({ attachment, replyTo = null, echoId }) => {
   const { referrerURL = '' } = window;
   const timestamp = new Date().toString();
   const { file } = attachment;
 
   const formData = new FormData();
+  if (echoId) formData.append('message[echo_id]', echoId);
   if (typeof file === 'string') {
     formData.append('message[attachments][]', file);
   } else {

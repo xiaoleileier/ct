@@ -7,7 +7,6 @@ import {
   injectPreconnect,
 } from './DOMHelpers';
 import {
-  body,
   widgetHolder,
   createBubbleHolder,
   createBubbleIcon,
@@ -36,15 +35,28 @@ import {
 } from 'shared/helpers/AudioNotificationHelper';
 import { isFlatWidgetStyle } from './settingsHelper';
 import { popoutChatWindow } from '../widget/helpers/popoutHelper';
-import addHours from 'date-fns/addHours';
 
-const updateAuthCookie = (cookieContent, baseDomain = '') =>
-  setCookieWithDomain('cw_conversation', cookieContent, {
-    baseDomain,
-  });
+const conversationKey = () =>
+  `cw_conversation_${window.$chatwoot.websiteToken}`;
+const readCookie = () =>
+  Cookies.get(conversationKey()) ||
+  (window.chatwootSettings?.migrateLegacyCookie &&
+    Cookies.get('cw_conversation'));
+const report = event => {
+  const { baseUrl, websiteToken } = window.$chatwoot;
+  navigator.sendBeacon?.(
+    `${baseUrl}/api/v1/widget/metrics`,
+    new URLSearchParams({ website_token: websiteToken, event })
+  );
+};
+
+const updateAuthCookie = (cookieContent, baseDomain = '') => {
+  if (IFrameHelper.passiveReset) return;
+  setCookieWithDomain(conversationKey(), cookieContent, { baseDomain });
+};
 
 const updateCampaignReadStatus = baseDomain => {
-  const expireBy = addHours(new Date(), 1);
+  const expireBy = new Date(Date.now() + 60 * 60 * 1000);
   setCookieWithDomain('cw_snooze_campaigns_till', Number(expireBy), {
     expires: expireBy,
     baseDomain,
@@ -55,24 +67,77 @@ export const IFrameHelper = {
   getUrl({ baseUrl, websiteToken }) {
     return `${baseUrl}/widget?website_token=${websiteToken}`;
   },
-  createFrame: ({ baseUrl, websiteToken }) => {
-    if (IFrameHelper.getAppFrame()) {
-      return;
+  ensureWidget: () => {
+    const sdk = window.$chatwoot;
+    const { frame, frameWindow } = IFrameHelper;
+    if (!document.body) {
+      sdk.hasLoaded = false;
+      return null;
     }
+    if (!document.getElementById('cw-widget-styles')) loadCSS();
+    if (!bubbleHolder.isConnected) {
+      if (bubbleHolder.contains(chatBubble))
+        document.body.appendChild(bubbleHolder);
+      else IFrameHelper.initBubble(window.chatwootSettings?.widgetColor);
+    }
+    if (
+      frame?.isConnected &&
+      frameWindow &&
+      frame.contentWindow === frameWindow &&
+      frame.parentNode === widgetHolder
+    )
+      return frame;
 
-    injectPreconnect(baseUrl);
-    loadCSS();
-
-    const initialColor = window.chatwootSettings?.widgetColor || '#1f93ff';
-    IFrameHelper.initBubble(initialColor);
-
+    // Reuse the SDK and listeners, but require a fresh handshake for the new window.
+    if (sdk.user && !IFrameHelper.pendingUser) {
+      IFrameHelper.pendingUser = { identifier: sdk.identifier, user: sdk.user };
+    }
+    sdk.hasLoaded = false;
+    IFrameHelper.reminderArmed = false;
+    IFrameHelper.userFingerprint = null;
+    window.clearTimeout(IFrameHelper.loadTimer);
+    IFrameHelper.loadTimedOut = false;
+    frame?.remove();
+    IFrameHelper.createFrame(sdk);
+    return IFrameHelper.frame;
+  },
+  watchMount: () => {
+    if (!window.MutationObserver) return;
+    let repairs = 0;
+    let start = 0;
+    const observer = new MutationObserver(() => {
+      const { frame, frameWindow } = IFrameHelper;
+      if (
+        !window.document?.body ||
+        (bubbleHolder.isConnected &&
+          frame?.isConnected &&
+          frame.contentWindow === frameWindow)
+      )
+        return;
+      // Stop fighting sites that deliberately remove the launcher.
+      const now = Date.now();
+      if (now - start > 10000) {
+        repairs = 0;
+        start = now;
+      }
+      if (++repairs <= 3) IFrameHelper.ensureWidget();
+    });
+    IFrameHelper.observeMount = () => {
+      observer.disconnect();
+      [document.documentElement, document.body, widgetHolder].forEach(node =>
+        observer.observe(node, { childList: true })
+      );
+    };
+  },
+  createFrame: ({ baseUrl, websiteToken, isOpen }) => {
+    const mode = window.chatwootSettings?.loadMode;
+    if (mode !== 'click') injectPreconnect(baseUrl);
     const iframe = document.createElement('iframe');
-    const cwCookie = Cookies.get('cw_conversation');
+    const cwCookie = !IFrameHelper.passiveReset && readCookie();
     let widgetUrl = IFrameHelper.getUrl({ baseUrl, websiteToken });
     if (cwCookie) {
-      widgetUrl = `${widgetUrl}&cw_conversation=${cwCookie}`;
+      widgetUrl = `${widgetUrl}&cw_conversation=${encodeURIComponent(cwCookie)}`;
     }
-    iframe.src = widgetUrl;
     iframe.allow =
       'camera;microphone;fullscreen;display-capture;picture-in-picture;clipboard-write;';
     iframe.id = 'chatwoot_live_chat_widget';
@@ -89,26 +154,96 @@ export const IFrameHelper = {
     addClasses(widgetHolder, holderClassName);
     widgetHolder.id = 'cw-widget-holder';
     widgetHolder.dataset.turboPermanent = true;
-    widgetHolder.appendChild(iframe);
-    body.appendChild(widgetHolder);
-    IFrameHelper.initPostMessageCommunication();
-    IFrameHelper.initWindowSizeListener();
-    IFrameHelper.preventDefaultScroll();
+    const loadFrame = () => {
+      if (
+        iframe !== IFrameHelper.frame ||
+        !iframe.isConnected ||
+        iframe.hasAttribute('src')
+      )
+        return;
+      iframe.src = widgetUrl;
+      IFrameHelper.frameWindow = iframe.contentWindow;
+      IFrameHelper.loadTimer = window.setTimeout(() => {
+        if (
+          window.$chatwoot.hasLoaded ||
+          !iframe.isConnected ||
+          iframe !== IFrameHelper.frame
+        )
+          return;
+        IFrameHelper.loadTimedOut = true;
+        report('timeout');
+        dispatchWindowEvent({
+          eventName: CHATWOOT_ERROR,
+          data: { type: 'load_timeout' },
+        });
+        IFrameHelper.loadPendingFrame = () => {
+          IFrameHelper.loadTimedOut = false;
+          iframe.removeAttribute('src');
+          loadFrame();
+        };
+      }, 15000);
+    };
+    widgetHolder.classList.toggle('woot--hide', !isOpen);
+    widgetHolder.replaceChildren(iframe);
+    if (!widgetHolder.isConnected) document.body.appendChild(widgetHolder);
+    IFrameHelper.frame = iframe;
+    IFrameHelper.frameWindow = iframe.contentWindow;
+    if (!IFrameHelper.listening) {
+      IFrameHelper.initPostMessageCommunication();
+      IFrameHelper.initWindowSizeListener();
+      IFrameHelper.preventDefaultScroll();
+      IFrameHelper.watchMount();
+      const warmUp = () => {
+        if (
+          window.chatwootSettings?.loadMode !== 'click' &&
+          !IFrameHelper.passiveReset &&
+          !IFrameHelper.loadTimedOut
+        ) {
+          IFrameHelper.loadPendingFrame?.();
+        }
+      };
+      ['pointerenter', 'pointerdown', 'focusin'].forEach(event =>
+        bubbleHolder.addEventListener(event, warmUp)
+      );
+      IFrameHelper.listening = true;
+    }
+    IFrameHelper.observeMount?.();
+    IFrameHelper.loadPendingFrame = loadFrame;
+    if (isOpen) {
+      loadFrame();
+      return;
+    }
+    if (mode === 'click' || IFrameHelper.passiveReset) return;
+    if (
+      mode === 'realtime' ||
+      cwCookie ||
+      Cookies.get('cw_conversation') ||
+      !window.requestIdleCallback
+    )
+      loadFrame();
+    else window.requestIdleCallback(loadFrame, { timeout: 250 });
   },
-  getAppFrame: () => document.getElementById('chatwoot_live_chat_widget'),
+  getAppFrame: () =>
+    IFrameHelper.frame?.isConnected ? IFrameHelper.frame : null,
   getBubbleHolder: () => document.getElementsByClassName('woot--bubble-holder'),
   sendMessage: (key, value) => {
-    const element = IFrameHelper.getAppFrame();
+    const element = IFrameHelper.ensureWidget();
+    if (!element?.contentWindow) return;
     element.contentWindow.postMessage(
       `chatwoot-widget:${JSON.stringify({ event: key, ...value })}`,
-      '*'
+      new URL(window.$chatwoot.baseUrl, window.location.href).origin
     );
   },
   initPostMessageCommunication: () => {
-    window.onmessage = e => {
+    window.addEventListener('message', e => {
       if (
         typeof e.data !== 'string' ||
-        e.data.indexOf('chatwoot-widget:') !== 0
+        !e.data.startsWith('chatwoot-widget:') ||
+        (e.origin &&
+          e.origin !==
+            new URL(window.$chatwoot.baseUrl, window.location.href).origin) ||
+        !e.source ||
+        e.source !== IFrameHelper.getAppFrame()?.contentWindow
       ) {
         return;
       }
@@ -116,10 +251,16 @@ export const IFrameHelper = {
       if (typeof IFrameHelper.events[message.event] === 'function') {
         IFrameHelper.events[message.event](message);
       }
-    };
+    });
   },
   initWindowSizeListener: () => {
-    window.addEventListener('resize', () => IFrameHelper.toggleCloseButton());
+    if (!window.matchMedia) return;
+    const mobile = window.matchMedia('(max-width: 668px)');
+    if (mobile.addEventListener) {
+      mobile.addEventListener('change', IFrameHelper.toggleCloseButton);
+    } else {
+      mobile.addListener(IFrameHelper.toggleCloseButton);
+    }
   },
   preventDefaultScroll: () => {
     widgetHolder.addEventListener('wheel', event => {
@@ -146,24 +287,29 @@ export const IFrameHelper = {
   },
 
   setupAudioListeners: () => {
-    const { baseUrl = '' } = window.$chatwoot;
-    getAlertAudio(baseUrl, { type: 'widget', alertTone: 'ding' }).then(() =>
-      initOnEvents.forEach(event => {
-        document.removeEventListener(
-          event,
-          IFrameHelper.setupAudioListeners,
-          false
-        );
-      })
-    );
+    initOnEvents.forEach(event => {
+      document.removeEventListener(event, IFrameHelper.setupAudioListeners);
+    });
+    getAlertAudio(window.$chatwoot.baseUrl, {
+      type: 'widget',
+      alertTone: 'ding',
+    });
   },
 
   events: {
+    // Reveal only the server-rendered placeholder. Identity and API calls still wait for loaded.
+    skeletonReady: () => {
+      const iframe = IFrameHelper.getAppFrame();
+      if (iframe) iframe.style.visibility = '';
+    },
     loaded: message => {
+      window.clearTimeout(IFrameHelper.loadTimer);
+      if (!IFrameHelper.loadTimedOut) report('loaded');
+      IFrameHelper.loadTimedOut = false;
       updateAuthCookie(message.config.authToken, window.$chatwoot.baseDomain);
-      window.$chatwoot.hasLoaded = true;
       const campaignsSnoozedTill = Cookies.get('cw_snooze_campaigns_till');
       IFrameHelper.sendMessage('config-set', {
+        identifying: Boolean(IFrameHelper.pendingUser),
         locale: window.$chatwoot.locale,
         position: window.$chatwoot.position,
         hideMessageBubble: window.$chatwoot.hideMessageBubble,
@@ -180,29 +326,57 @@ export const IFrameHelper = {
         enableEmojiPicker: window.$chatwoot.enableEmojiPicker,
         enableEndConversation: window.$chatwoot.enableEndConversation,
       });
+      if (!window.$chatwoot.hasLoaded) {
+        IFrameHelper.loadPendingFrame = null;
+        if (!IFrameHelper.locationListening) onLocationChangeListener();
+        else
+          IFrameHelper.events.onLocationChange({
+            referrerURL: document.location.href,
+            referrerHost: document.location.host,
+          });
+        IFrameHelper.locationListening = true;
+        window.$chatwoot.hasLoaded = true;
+      }
       IFrameHelper.onLoad({
         widgetColor: message.config.channelConfig.widgetColor,
       });
       IFrameHelper.toggleCloseButton();
 
-      if (window.$chatwoot.user) {
-        IFrameHelper.sendMessage('set-user', window.$chatwoot.user);
+      const { pendingUser, pendingAttributes } = IFrameHelper;
+      if (pendingUser) {
+        IFrameHelper.pendingUser = null;
+        window.$chatwoot.setUser(pendingUser.identifier, pendingUser.user);
+      }
+      if (pendingAttributes) {
+        IFrameHelper.pendingAttributes = null;
+        window.$chatwoot.setCustomAttributes(pendingAttributes);
+      }
+
+      if (window.$chatwoot.isOpen) {
+        IFrameHelper.events.onBubbleToggle(true);
       }
 
       window.playAudioAlert = () => {};
-
-      initOnEvents.forEach(e => {
-        document.addEventListener(e, IFrameHelper.setupAudioListeners, false);
+      initOnEvents.forEach(event => {
+        document.addEventListener(event, IFrameHelper.setupAudioListeners, {
+          once: true,
+        });
       });
 
       if (!window.$chatwoot.resetTriggered) {
         dispatchWindowEvent({ eventName: CHATWOOT_READY });
       }
     },
+    identityFailed: () => window.$chatwoot.reset(),
+    diagnostic: ({ name }) => {
+      if (['disconnected', 'reconnected', 'api_timeout'].includes(name))
+        report(name);
+    },
     error: ({ errorType, data }) => {
       dispatchWindowEvent({ eventName: CHATWOOT_ERROR, data: data });
 
       if (errorType === SET_USER_ERROR) {
+        IFrameHelper.userFingerprint = null;
         Cookies.remove(getUserCookieName());
       }
     },
@@ -240,17 +414,26 @@ export const IFrameHelper = {
     },
 
     popoutChatWindow: ({ baseUrl, websiteToken, locale }) => {
-      const cwCookie = Cookies.get('cw_conversation');
+      const cwCookie = readCookie();
       window.$chatwoot.toggle('close');
       popoutChatWindow(baseUrl, websiteToken, locale, cwCookie);
     },
 
+    reminderArmed: ({ armed }) => {
+      IFrameHelper.reminderArmed = armed === true && window.$chatwoot.isOpen;
+    },
     closeWindow: () => {
       onBubbleClick({ toggleValue: false });
       removeUnreadClass();
     },
 
     onBubbleToggle: isOpen => {
+      if (isOpen) IFrameHelper.ensureWidget();
+      else IFrameHelper.reminderArmed = false;
+      if (!window.$chatwoot.hasLoaded) {
+        if (isOpen) IFrameHelper.loadPendingFrame?.();
+        return;
+      }
       IFrameHelper.sendMessage('toggle-open', { isOpen });
       if (isOpen) {
         IFrameHelper.pushEvent('webwidget.triggered');
@@ -307,7 +490,6 @@ export const IFrameHelper = {
       return;
     }
     createBubbleHolder(window.$chatwoot.hideMessageBubble);
-    onLocationChangeListener();
 
     let className = 'woot-widget-bubble';
     let closeBtnClassName = `woot-elements--${window.$chatwoot.position} woot-widget-bubble woot--close woot--hide`;
@@ -358,7 +540,7 @@ export const IFrameHelper = {
   },
   toggleCloseButton: () => {
     let isMobile = false;
-    if (window.matchMedia('(max-width: 668px)').matches) {
+    if (window.matchMedia?.('(max-width: 668px)').matches) {
       isMobile = true;
     }
     IFrameHelper.sendMessage('toggle-close-button', { isMobile });

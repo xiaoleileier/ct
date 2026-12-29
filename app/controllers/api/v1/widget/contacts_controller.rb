@@ -3,7 +3,20 @@ class Api::V1::Widget::ContactsController < Api::V1::Widget::BaseController
 
   before_action :validate_hmac, only: [:set_user]
 
-  def show; end
+  def show
+    @profile = {}
+    return unless @contact_inbox.hmac_verified?
+
+    fields = Array(@current_account.settings&.dig('widget_profile_fields'))
+    return if fields.empty?
+
+    if (fields & Widget::AccountSnapshot::FIELDS).any?
+      @profile = Widget::AccountSnapshot.new(@contact_inbox).fetch(force: params[:refresh] == '1').slice(*fields, 'last_sync_at', 'stale')
+    end
+    if fields.include?('masked_email') && @contact.email.to_s.match?(URI::MailTo::EMAIL_REGEXP)
+      @profile['masked_email'] = @contact.email.sub(/\A[^@]+/, '***')
+    end
+  end
 
   def update
     identify_contact(@contact)
@@ -19,16 +32,17 @@ class Api::V1::Widget::ContactsController < Api::V1::Widget::BaseController
       contact = @contact
     end
 
-    @contact_inbox.update(hmac_verified: true) if should_verify_hmac? && valid_hmac?
-
-    identify_contact(contact)
+    ActiveRecord::Base.transaction do
+      identify_contact(contact)
+      @contact_inbox.update!(hmac_verified: true) if should_verify_hmac? && valid_hmac?
+    end
   end
 
   # TODO : clean up this with proper routes delete contacts/custom_attributes
   def destroy_custom_attributes
     @contact.custom_attributes = @contact.custom_attributes.excluding(params[:custom_attributes])
     @contact.save!
-    render json: @contact
+    head :no_content
   end
 
   private
@@ -36,37 +50,46 @@ class Api::V1::Widget::ContactsController < Api::V1::Widget::BaseController
   def identify_contact(contact)
     contact_identify_action = ContactIdentifyAction.new(
       contact: contact,
-      params: permitted_params.to_h.deep_symbolize_keys,
+      params: identity_params,
       discard_invalid_attrs: true
     )
     @contact = contact_identify_action.perform
+    @contact_inbox.reload
+  end
+
+  def identity_params
+    attributes = permitted_params.to_h.deep_symbolize_keys
+    attributes.delete(:identifier) unless action_name == 'set_user' && should_verify_hmac?
+    attributes[:identifier] = attributes[:identifier].to_s if attributes.key?(:identifier)
+    attributes
   end
 
   def a_different_contact?
-    @contact.identifier.present? && @contact.identifier != permitted_params[:identifier]
+    email = permitted_params[:email].to_s.downcase
+    return @contact.email.present? && @contact.email != email if !should_verify_hmac? && @contact.identifier.blank? && email.present?
+
+    @contact.identifier.present? && (!should_verify_hmac? || @contact.identifier != permitted_params[:identifier].to_s)
   end
 
   def validate_hmac
+    identifier = permitted_params[:identifier]
+    return head :unprocessable_entity unless (identifier.is_a?(String) || identifier.is_a?(Integer)) && identifier.present?
     return unless should_verify_hmac?
 
     render json: { error: 'HMAC failed: Invalid Identifier Hash Provided' }, status: :unauthorized unless valid_hmac?
   end
 
   def should_verify_hmac?
-    return false if params[:identifier_hash].blank? && !@web_widget.hmac_mandatory
-
-    # Taking an extra caution that the hmac is triggered whenever identifier is present
-    return false if params[:custom_attributes].present? && params[:identifier].blank?
-
-    true
+    @web_widget.hmac_mandatory || params[:identifier_hash].present?
   end
 
   def valid_hmac?
-    params[:identifier_hash] == OpenSSL::HMAC.hexdigest(
+    expected = OpenSSL::HMAC.hexdigest(
       'sha256',
       @web_widget.hmac_token,
       params[:identifier].to_s
     )
+    ActiveSupport::SecurityUtils.secure_compare(expected, params[:identifier_hash].to_s)
   end
 
   def permitted_params

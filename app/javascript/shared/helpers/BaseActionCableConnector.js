@@ -30,6 +30,7 @@ class BaseActionCableConnector {
           }
         },
         disconnected: () => {
+          if (this.disposed) return;
           BaseActionCableConnector.isDisconnected = true;
           this.onDisconnected();
           this.initReconnectTimer();
@@ -41,10 +42,10 @@ class BaseActionCableConnector {
     this.reconnectTimer = null;
     this.isAValidEvent = () => true;
     this.triggerPresenceInterval = () => {
-      setTimeout(() => {
+      this.presenceTimer = setTimeout(() => {
         this.subscription.updatePresence();
         this.triggerPresenceInterval();
-      }, PRESENCE_INTERVAL);
+      }, this.presenceInterval?.() || PRESENCE_INTERVAL);
     };
     this.triggerPresenceInterval();
   }
@@ -83,6 +84,9 @@ class BaseActionCableConnector {
   onDisconnected = () => {};
 
   disconnect() {
+    this.disposed = true;
+    clearTimeout(this.presenceTimer);
+    this.clearReconnectTimer();
     this.consumer.disconnect();
   }
 

@@ -157,13 +157,17 @@ class Rack::Attack
   # TODO: Deprecate this feature in future after finding a better solution
   if ActiveModel::Type::Boolean.new.cast(ENV.fetch('ENABLE_RACK_ATTACK_WIDGET_API', true))
     ## Prevent Conversation Bombing on Widget APIs ###
+    throttle('widget/write', limit: 90, period: 1.minute) do |req|
+      req.ip if req.post? && %w[/api/v1/widget/messages /api/v1/widget/metrics].include?(req.path_without_extentions)
+    end
+
     throttle('api/v1/widget/conversations', limit: 6, period: 12.hours) do |req|
       req.ip if req.path_without_extentions == '/api/v1/widget/conversations' && req.post?
     end
 
     ## Prevent Contact update Bombing in Widget API ###
     throttle('api/v1/widget/contacts', limit: 60, period: 1.hour) do |req|
-      req.ip if req.path_without_extentions == '/api/v1/widget/contacts' && (req.patch? || req.put?)
+      req.ip if %w[/api/v1/widget/contact /api/v1/widget/contact/set_user].include?(req.path_without_extentions) && (req.patch? || req.put?)
     end
 
     ## Prevent Conversation Bombing through multiple sessions

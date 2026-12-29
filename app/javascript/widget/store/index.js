@@ -12,7 +12,13 @@ import message from 'widget/store/modules/message';
 import campaign from 'widget/store/modules/campaign';
 import article from 'widget/store/modules/articles';
 
-export default createStore({
+import {
+  CONVERSATION_HEADER,
+  setHeader,
+  removeHeader,
+} from 'widget/helpers/axios';
+
+const store = createStore({
   modules: {
     agent,
     appConfig,
@@ -27,3 +33,25 @@ export default createStore({
     article,
   },
 });
+
+// Pin every widget request (including uploads, typing and read receipts) to the selected thread.
+store.watch(
+  state => state.conversationAttributes.id,
+  id => {
+    if (id) setHeader(id, CONVERSATION_HEADER);
+    else removeHeader(CONVERSATION_HEADER);
+  },
+  { flush: 'sync' }
+);
+
+let retrying = false;
+window.addEventListener('online', async () => {
+  if (retrying) return;
+  retrying = true;
+  try {
+    await store.dispatch('conversation/retryOffline');
+  } finally {
+    retrying = false;
+  }
+});
+export default store;

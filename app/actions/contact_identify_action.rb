@@ -72,6 +72,10 @@ class ContactIdentifyAction
   def merge_contacts?(existing_contact, key)
     return if existing_contact.blank?
 
+    if params[:identifier].blank? && existing_contact != @contact && (@contact.identifier.present? || existing_contact.identifier.present?)
+      @attributes_to_update.delete(key)
+      return false
+    end
     return true if params[:identifier].blank?
 
     # we want to prevent merging contacts with different identifiers

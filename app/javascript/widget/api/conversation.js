@@ -1,28 +1,81 @@
 import endPoints from 'widget/api/endPoints';
-import { API } from 'widget/helpers/axios';
+import { API, CONVERSATION_HEADER } from 'widget/helpers/axios';
 
-const createConversationAPI = async content => {
-  const urlData = endPoints.createConversation(content);
-  return API.post(urlData.url, urlData.params);
-};
+async function sendWithRetry(
+  { url, params },
+  echoId,
+  { create = false, timeout = 30000 } = {}
+) {
+  const headers = { ...API.defaults.headers.common };
+  const send = () => API.post(url, params, { headers, timeout });
+  try {
+    return await send();
+  } catch (error) {
+    const current = API.defaults.headers.common;
+    if (
+      !echoId ||
+      error.response ||
+      !navigator.onLine ||
+      (!create && !headers[CONVERSATION_HEADER]) ||
+      headers['X-Auth-Token'] !== current['X-Auth-Token'] ||
+      headers[CONVERSATION_HEADER] !== current[CONVERSATION_HEADER]
+    )
+      throw error;
+    return send();
+  }
+}
 
-const sendMessageAPI = async (content, replyTo = null) => {
+const createConversationAPI = content =>
+  sendWithRetry(endPoints.createConversation(content), content.echoId, {
+    create: true,
+  });
+
+const sendMessageAPI = (content, replyTo = null, echoId) => {
   const urlData = endPoints.sendMessage(content, replyTo);
-  return API.post(urlData.url, urlData.params);
+  if (echoId) urlData.params.message.echo_id = echoId;
+  return sendWithRetry(urlData, echoId);
 };
 
-const sendAttachmentAPI = async (attachment, replyTo = null) => {
-  const urlData = endPoints.sendAttachment(attachment, replyTo);
-  return API.post(urlData.url, urlData.params);
-};
+const sendAttachmentAPI = attachment =>
+  sendWithRetry(endPoints.sendAttachment(attachment), attachment.echoId, {
+    timeout: 120000,
+  });
 
-const getMessagesAPI = async ({ before, after }) => {
+export const getHistoryAPI = (page, signal) =>
+  API.get(`/api/v1/widget/conversations/history${window.location.search}`, {
+    params: { page },
+    signal,
+  });
+
+const pendingReads = new Map();
+function readOnce(url, options = {}) {
+  const headers = API.defaults.headers.common;
+  const key = JSON.stringify([
+    url,
+    headers['X-Auth-Token'],
+    headers[CONVERSATION_HEADER],
+    options,
+  ]);
+  if (!pendingReads.has(key))
+    pendingReads.set(
+      key,
+      API.get(url, options).finally(() => pendingReads.delete(key))
+    );
+  return pendingReads.get(key);
+}
+
+const getMessagesAPI = async ({ before, after, conversationId }) => {
   const urlData = endPoints.getConversation({ before, after });
-  return API.get(urlData.url, { params: urlData.params });
+  return readOnce(urlData.url, {
+    params: urlData.params,
+    ...(conversationId && {
+      headers: { [CONVERSATION_HEADER]: conversationId },
+    }),
+  });
 };
 
 const getConversationAPI = async () => {
-  return API.get(`/api/v1/widget/conversations${window.location.search}`);
+  return readOnce(`/api/v1/widget/conversations${window.location.search}`);
 };
 
 const toggleTyping = async ({ typingStatus, typingText }) => {

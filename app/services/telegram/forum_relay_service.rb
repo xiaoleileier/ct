@@ -18,14 +18,12 @@ class Telegram::ForumRelayService
     ActiveModel::Type::Boolean.new.cast(account.settings['telegram_relay_enabled'])
   end
 
-  def self.bot_token(account = nil)
-    token = account&.settings&.dig('telegram_relay_bot_token')
-    token.presence || ENV.fetch('TELEGRAM_RELAY_BOT_TOKEN', nil)
+  def self.bot_token(account)
+    account&.settings&.dig('telegram_relay_bot_token').presence
   end
 
-  def self.group_id(account = nil)
-    gid = account&.settings&.dig('telegram_relay_group_id')
-    gid.presence || ENV.fetch('TELEGRAM_RELAY_GROUP_ID', nil)
+  def self.group_id(account)
+    account&.settings&.dig('telegram_relay_group_id').presence
   end
 
   def self.api_url(endpoint, account = nil)
@@ -66,7 +64,7 @@ class Telegram::ForumRelayService
       })
     end
   rescue StandardError => e
-    Rails.logger.warn "Telegram Forum Relay status change failed: #{e.message}"
+    Rails.logger.warn "Telegram Forum Relay status change failed: #{e.class}"
   end
 
   def self.update_topic_title(conversation)
@@ -83,7 +81,7 @@ class Telegram::ForumRelayService
       name: name
     })
   rescue StandardError => e
-    Rails.logger.warn "Telegram Forum Relay update title failed: #{e.message}"
+    Rails.logger.warn "Telegram Forum Relay update title failed: #{e.class}"
   end
 
   def self.build_topic_name(conv)
@@ -107,12 +105,11 @@ class Telegram::ForumRelayService
       message_id: tg_msg_id
     })
   rescue StandardError => e
-    Rails.logger.warn "Failed to delete message on Telegram: #{e.message}"
+    Rails.logger.warn "Failed to delete message on Telegram: #{e.class}"
   end
 
   private
 
-  delegate :conversation, to: :message
   delegate :contact, :account, :inbox, to: :conversation
 
   def ensure_topic_id!
@@ -157,7 +154,7 @@ class Telegram::ForumRelayService
     end
   end
 
-  def build_profile_card_text(conv_url = nil)
+  def build_profile_card_text(conv_url = nil, force: false)
     contact.reload rescue nil
     conversation.reload rescue nil
 
@@ -170,22 +167,30 @@ class Telegram::ForumRelayService
             (contact.identifier.to_s.match?(URI::MailTo::EMAIL_REGEXP) ? contact.identifier : nil) ||
             (contact.custom_attributes&.dig('user_id').to_s.presence if contact.custom_attributes&.dig('user_id').to_s.match?(URI::MailTo::EMAIL_REGEXP))
 
-    contact.update(email: email) if contact.email.blank? && email.present? rescue nil
-
     location = [contact.additional_attributes&.dig('city'), contact.additional_attributes&.dig('country_name')].compact.join(', ')
     location_line = location.present? ? "🌍 <b>地理位置</b>: #{CGI.escapeHTML(location)}\n" : ''
 
-    attr_lines = format_contact_attributes(email)
+    snapshot = Widget::AccountSnapshot.new(conversation.contact_inbox).fetch(force: force)
+    attr_lines = if snapshot.present?
+                   snapshot.map { |key, value| "#{key}: #{CGI.escapeHTML(value.to_s)}" }
+                 else
+                   format_contact_attributes(email)
+                 end
     attr_section = attr_lines.present? ? "#{attr_lines.join("\n")}\n" : ''
 
     assignee_name = conversation.assignee&.name || '未指派'
+    link = conversation.contact_inbox
+    previous = link.conversations.where(inbox_id: inbox.id, contact_id: contact.id).where('id < ?', conversation.id)
+                   .reorder(id: :desc).first if link&.hmac_verified?
+    previous_line = previous ? "上次会话 ##{previous.display_id} · #{previous.status}\n" : ''
+    referer = conversation.additional_attributes['referer'].to_s.split(/[?#]/).first
     labels = conversation.label_list
     labels_line = labels.any? ? "🏷️ <b>会话标签</b>: #{CGI.escapeHTML(labels.join(', '))}\n" : ''
 
     status_str = case conversation.status
                  when 'open' then '🟢 处理中'
                  when 'resolved' then '✅ 已解决'
-                 when 'pending' then '⏳ 待处理'
+                 when 'pending' then inbox.try(:captain_active?) ? '🤖 Captain AI' : '⏳ 待处理'
                  when 'snoozed' then '💤 已暂停'
                  else conversation.status
                  end
@@ -196,7 +201,7 @@ class Telegram::ForumRelayService
       👤 <b>客户姓名</b>: #{CGI.escapeHTML(contact.name.presence || '新访客')}
       📧 <b>电子邮箱</b>: #{CGI.escapeHTML(email.presence || '未留')}
       📱 <b>联系电话</b>: #{contact.phone_number.presence || '未留'}
-      #{attr_section}#{location_line}🌐 <b>来源页面</b>: #{CGI.escapeHTML(conversation.additional_attributes['referer'].to_s.presence || '直接访问')}
+      #{previous_line}#{attr_section}#{location_line}🌐 <b>来源页面</b>: #{CGI.escapeHTML(referer.presence || '直接访问')}
       📥 <b>接入渠道</b>: #{CGI.escapeHTML(inbox.name)}
       📌 <b>会话状态</b>: #{status_str} | <b>责任客服</b>: #{CGI.escapeHTML(assignee_name)}
       #{labels_line}🔗 <a href="#{url}">点击在客服后台打开此会话</a>
@@ -209,8 +214,13 @@ class Telegram::ForumRelayService
     frontend_url = ENV['FRONTEND_URL'].presence || 'http://localhost:3000'
     url = conv_url || "#{frontend_url}/app/accounts/#{account.id}/conversations/#{conversation.display_id}"
 
-    {
+    keyboard = {
       inline_keyboard: [
+        [
+          { text: '人工接管', callback_data: "takeover:#{conversation.id}" },
+          { text: '恢复 AI', callback_data: "resume:#{conversation.id}" },
+          { text: '历史会话', callback_data: "history:#{conversation.id}" }
+        ],
         [
           { text: '📊 刷新数据', callback_data: "info:#{conversation.id}" },
           { text: '✅ 解决并关闭', callback_data: "resolve:#{conversation.id}" }
@@ -224,6 +234,10 @@ class Telegram::ForumRelayService
         ]
       ]
     }
+    if conversation.contact_inbox&.hmac_verified?
+      keyboard[:inline_keyboard] << [{ text: '复制会话编号', copy_text: { text: conversation.display_id.to_s } }]
+    end
+    keyboard
   end
 
   def send_initial_profile_card(topic_id)
@@ -245,6 +259,8 @@ class Telegram::ForumRelayService
       conversation.update_column(:additional_attributes, attrs)
     end
   end
+
+  public :build_profile_card_text, :build_profile_card_buttons, :send_initial_profile_card
 
   def format_contact_attributes(email)
     lines = []
@@ -286,27 +302,14 @@ class Telegram::ForumRelayService
     # 8. Registration date
     lines << "📅 <b>注册时间</b>: #{CGI.escapeHTML(ca['registered_at'].to_s)}" if ca['registered_at'].present?
 
-    # 9. Other custom attributes defined on the account
-    known_keys = %w[
-      plan balance used_traffic total_traffic remaining_traffic traffic_percent
-      expire_time account_status site_name device_platform device_name
-      app_version registered_at user_id last_sync_at app_channel
-    ]
-    definitions = account.custom_attribute_definitions.where(attribute_model: :contact_attribute).index_by(&:attribute_key)
-
-    ca.each do |k, v|
-      next if known_keys.include?(k) || v.blank?
-
-      label = definitions[k]&.attribute_display_name || k.to_s.humanize
-      lines << "🏷️ <b>#{CGI.escapeHTML(label)}</b>: #{CGI.escapeHTML(v.to_s)}"
-    end
-
     lines
   end
 
   def relay_message(topic_id)
     sender_prefix = if message.incoming?
                       "💬 <b>客户</b>:\n"
+                    elsif message.sender_type == 'Captain::Assistant'
+                      "🤖 <b>Captain AI</b>:\n"
                     else
                       sender_name = message.sender&.name.presence || '客服'
                       "🧑‍💼 <b>#{CGI.escapeHTML(sender_name)} [后台]</b>:\n"
@@ -415,6 +418,6 @@ class Telegram::ForumRelayService
       message.update_column(:additional_attributes, attrs)
     end
   rescue StandardError => e
-    Rails.logger.warn "Failed to send #{field} to Telegram: #{e.message}"
+    Rails.logger.warn "Failed to send #{field} to Telegram: #{e.class}"
   end
 end

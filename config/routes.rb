@@ -359,10 +359,12 @@ Rails.application.routes.draw do
         resource :direct_uploads, only: [:create]
         resource :config, only: [:create]
         resources :campaigns, only: [:index]
+        post 'metrics', to: 'metrics#create'
         resources :events, only: [:create]
         resources :messages, only: [:index, :create, :update]
         resources :conversations, only: [:index, :create] do
           collection do
+            get :history
             post :destroy_custom_attributes
             post :set_custom_attributes
             post :update_last_seen
@@ -520,9 +522,9 @@ Rails.application.routes.draw do
   post 'webhooks/line/:line_channel_id', to: 'webhooks/line#process_payload'
   post 'webhooks/telegram/:bot_token', to: 'webhooks/telegram#process_payload'
   post 'webhooks/telegram_relay', to: 'webhooks/telegram_relay#process_payload'
-  match 'webhooks/telegram_relay/setup', to: 'webhooks/telegram_relay#setup_webhook', via: [:get, :post]
-  match 'webhooks/telegram_relay/status', to: 'webhooks/telegram_relay#check_status', via: [:get, :post]
-  match 'webhooks/telegram_relay/sync_commands', to: 'webhooks/telegram_relay#sync_commands', via: [:get, :post]
+  post 'webhooks/telegram_relay/setup', to: 'webhooks/telegram_relay#setup_webhook'
+  post 'webhooks/telegram_relay/status', to: 'webhooks/telegram_relay#check_status'
+  post 'webhooks/telegram_relay/sync_commands', to: 'webhooks/telegram_relay#sync_commands'
   post 'webhooks/sms/:phone_number', to: 'webhooks/sms#process_payload'
   get 'webhooks/whatsapp/:phone_number', to: 'webhooks/whatsapp#verify'
   post 'webhooks/whatsapp/:phone_number', to: 'webhooks/whatsapp#process_payload'

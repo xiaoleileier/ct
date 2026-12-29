@@ -3,7 +3,6 @@ class Api::V1::Accounts::Captain::AssistantResponsesController < Api::V1::Accoun
   before_action -> { check_authorization(Captain::Assistant) }
 
   before_action :set_current_page, only: [:index]
-  before_action :set_assistant, only: [:create]
   before_action :set_responses, except: [:create]
   before_action :set_response, only: [:show, :update, :destroy]
 
@@ -57,10 +56,6 @@ class Api::V1::Accounts::Captain::AssistantResponsesController < Api::V1::Accoun
     base_query
   end
 
-  def set_assistant
-    @assistant = Current.account.captain_assistants.find_by(id: params[:assistant_id])
-  end
-
   def set_responses
     @responses = Current.account.captain_assistant_responses.includes(:assistant, :documentable).ordered
   end
@@ -78,11 +73,13 @@ class Api::V1::Accounts::Captain::AssistantResponsesController < Api::V1::Accoun
   end
 
   def response_params
-    params.require(:assistant_response).permit(
+    attributes = params.require(:assistant_response).permit(
       :question,
       :answer,
       :assistant_id,
       :status
     )
+    Current.account.captain_assistants.find(attributes[:assistant_id]) if attributes.key?(:assistant_id)
+    attributes
   end
 end

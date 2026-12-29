@@ -4,6 +4,7 @@ import { setHeader } from 'widget/helpers/axios';
 import addHours from 'date-fns/addHours';
 import { IFrameHelper, RNHelper } from 'widget/helpers/utils';
 import configMixin from './mixins/configMixin';
+import { requestWidgetClose } from './helpers/telegramReminder';
 import { getLocale } from './helpers/urlParamsHelper';
 import { getLanguageDirection } from 'dashboard/components/widgets/conversation/advancedFilterItems/languages';
 import { isEmptyObject } from 'widget/helpers/utils';
@@ -23,6 +24,8 @@ import { useAvailability } from 'widget/composables/useAvailability';
 import { SDK_SET_BUBBLE_VISIBILITY } from '../shared/constants/sharedFrameEvents';
 import { emitter } from 'shared/helpers/mitt';
 
+const locales = import.meta.glob('./i18n/locale/*.json', { import: 'default' });
+
 export default {
   name: 'App',
   components: {
@@ -38,6 +41,8 @@ export default {
   },
   data() {
     return {
+      identifying: false,
+      requestedLocale: 'en',
       isMobile: false,
       campaignsSnoozedTill: undefined,
       isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
@@ -97,7 +102,6 @@ export default {
       this.registerListeners();
       this.sendRNWebViewLoadedEvent();
     }
-    this.$store.dispatch('conversationAttributes/getAttributes');
     this.registerUnreadEvents();
     this.registerCampaignEvents();
 
@@ -125,7 +129,7 @@ export default {
     ...mapActions('agent', ['fetchAvailableAgents']),
     scrollConversationToBottom() {
       const container = this.$el.querySelector('.conversation-wrap');
-      container.scrollTop = container.scrollHeight;
+      if (container) container.scrollTop = container.scrollHeight;
     },
     setBubbleLabel() {
       IFrameHelper.sendMessage({
@@ -143,7 +147,7 @@ export default {
         });
       });
     },
-    setLocale(localeWithVariation) {
+    async setLocale(localeWithVariation) {
       if (!localeWithVariation) return;
       const { enabledLanguages } = window.chatwootWebChannel;
       const localeWithoutVariation = localeWithVariation.split('_')[0];
@@ -154,11 +158,25 @@ export default {
         lang => lang.iso_639_1_code === localeWithVariation
       );
 
-      if (hasLocaleWithVariation) {
-        this.$root.$i18n.locale = localeWithVariation;
-      } else if (hasLocaleWithoutVariation) {
-        this.$root.$i18n.locale = localeWithoutVariation;
+      if (!hasLocaleWithVariation && !hasLocaleWithoutVariation) return;
+      const locale = hasLocaleWithVariation
+        ? localeWithVariation
+        : localeWithoutVariation;
+      const i18n = this.$root.$i18n;
+      this.requestedLocale = locale;
+      if (!i18n.availableLocales.includes(locale)) {
+        const load = locales[`./i18n/locale/${locale}.json`];
+        if (!load) return;
+        try {
+          i18n.setLocaleMessage(locale, await load());
+        } catch {
+          // Keep the current translation if the locale chunk is unavailable.
+          return;
+        }
       }
+      if (this.requestedLocale !== locale) return;
+      i18n.locale = locale;
+      if (this.isIFrame) this.setBubbleLabel();
     },
     registerUnreadEvents() {
       emitter.on(ON_AGENT_MESSAGE_RECEIVED, () => {
@@ -256,6 +274,9 @@ export default {
       this.$store.dispatch('events/create', { name: eventName });
     },
     registerListeners() {
+      // A setUser call can switch auth tokens. Apply profile updates in order.
+      let contactSync = Promise.resolve(true);
+      let identityVersion = 0;
       const { websiteToken } = window.chatwootWebChannel;
       window.addEventListener('message', e => {
         if (!IFrameHelper.isAValidEvent(e)) {
@@ -263,12 +284,15 @@ export default {
         }
         const message = IFrameHelper.getMessage(e);
         if (message.event === 'config-set') {
-          this.setLocale(message.locale);
           this.setBubbleLabel();
-          this.fetchOldConversations().then(() => this.setUnreadView());
+          this.setLocale(message.locale);
+          this.identifying = Boolean(message.identifying);
+          if (!this.identifying && !window.chatwootNewVisitor) {
+            this.fetchOldConversations().then(() => this.setUnreadView());
+            this.$store.dispatch('contacts/get');
+          }
           this.fetchAvailableAgents(websiteToken);
           this.setAppConfig(message);
-          this.$store.dispatch('contacts/get');
           this.setCampaignReadData(message.campaignsSnoozedTill);
         } else if (message.event === 'widget-visible') {
           this.scrollConversationToBottom();
@@ -290,17 +314,45 @@ export default {
         } else if (message.event === 'remove-label') {
           this.$store.dispatch('conversationLabels/destroy', message.label);
         } else if (message.event === 'set-user') {
-          this.$store.dispatch('contacts/setUser', message);
-        } else if (message.event === 'set-custom-attributes') {
-          this.$store.dispatch(
-            'contacts/setCustomAttributes',
-            message.customAttributes
-          );
-        } else if (message.event === 'delete-custom-attribute') {
-          this.$store.dispatch(
-            'contacts/deleteCustomAttribute',
-            message.customAttribute
-          );
+          window.chatwootNewVisitor = false;
+          const version = ++identityVersion;
+          this.identifying = true;
+          contactSync = contactSync.then(async () => {
+            this.$store.commit('contacts/SET_CURRENT_USER', {});
+            const ok = await this.$store.dispatch('contacts/setUser', message);
+            if (version !== identityVersion) return false;
+            if (!ok) IFrameHelper.sendMessage({ event: 'identityFailed' });
+            else {
+              if (
+                !message.user.identifier_hash &&
+                !this.conversationSize &&
+                !this.isFetchingList
+              ) {
+                this.fetchOldConversations();
+              }
+              this.identifying = version !== identityVersion;
+            }
+            return ok;
+          });
+        } else if (
+          message.event === 'set-custom-attributes' ||
+          message.event === 'delete-custom-attribute'
+        ) {
+          contactSync = contactSync.then(async identified => {
+            if (!identified) return false;
+            if (message.event === 'set-custom-attributes') {
+              await this.$store.dispatch(
+                'contacts/setCustomAttributes',
+                message.customAttributes
+              );
+            } else {
+              await this.$store.dispatch(
+                'contacts/deleteCustomAttribute',
+                message.customAttribute
+              );
+            }
+            return true;
+          });
         } else if (message.event === 'set-conversation-custom-attributes') {
           this.$store.dispatch(
             'conversation/setCustomAttributes',
@@ -313,22 +365,19 @@ export default {
           );
         } else if (message.event === 'set-locale') {
           this.setLocale(message.locale);
-          this.setBubbleLabel();
         } else if (message.event === 'set-color-scheme') {
           this.setColorScheme(message.darkMode);
+        } else if (message.event === 'request-close') {
+          requestWidgetClose();
         } else if (message.event === 'toggle-open') {
           this.$store.dispatch('appConfig/toggleWidgetOpen', message.isOpen);
 
-          const shouldShowMessageView =
-            ['home'].includes(this.$route.name) &&
-            message.isOpen &&
-            this.messageCount;
           const shouldShowHomeView =
             !message.isOpen &&
             ['unread-messages', 'campaigns'].includes(this.$route.name);
 
-          if (shouldShowMessageView) {
-            this.router.replace({ name: 'messages' });
+          if (message.isOpen && this.$route.name === 'messages') {
+            this.$store.dispatch('conversation/setUserLastSeen');
           }
           if (shouldShowHomeView) {
             this.$store.dispatch('conversation/setUserLastSeen');
@@ -361,6 +410,7 @@ export default {
     handleOnline() {
       this.isOffline = false;
       this.reconnected = true;
+      this.$store.dispatch('conversation/syncLatestMessages');
       setTimeout(() => {
         this.reconnected = false;
       }, 3000);
@@ -371,7 +421,10 @@ export default {
 
 <template>
   <div
-    v-if="!conversationSize && isFetchingList"
+    v-if="
+      identifying ||
+      ($route.name !== 'home' && !conversationSize && isFetchingList)
+    "
     class="flex items-center justify-center flex-1 h-full bg-n-background relative"
     :class="{ dark: prefersDarkMode }"
   >

@@ -1,5 +1,7 @@
+import { ref } from 'vue';
 import { IFrameHelper } from 'widget/helpers/utils';
 
+export const soundEnabled = ref(true);
 export const playNewMessageNotificationInWidget = () => {
-  IFrameHelper.sendMessage({ event: 'playAudio' });
+  if (soundEnabled.value) IFrameHelper.sendMessage({ event: 'playAudio' });
 };

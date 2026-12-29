@@ -1,5 +1,5 @@
 <script>
-import { mapActions } from 'vuex';
+import getUuid from '../helpers/uuid';
 import { useRouter } from 'vue-router';
 import PreChatForm from '../components/PreChat/Form.vue';
 import configMixin from '../mixins/configMixin';
@@ -12,6 +12,9 @@ export default {
     PreChatForm,
   },
   mixins: [configMixin],
+  data() {
+    return { lastSubmission: null, echoId: null };
+  },
   setup() {
     const router = useRouter();
     return { router };
@@ -24,8 +27,6 @@ export default {
     emitter.off(ON_CONVERSATION_CREATED, this.handleConversationCreated);
   },
   methods: {
-    ...mapActions('conversation', ['clearConversations']),
-    ...mapActions('conversationAttributes', ['clearConversationAttributes']),
     handleConversationCreated() {
       // Redirect to messages page after conversation is created
       this.router.replace({ name: 'messages' });
@@ -55,9 +56,19 @@ export default {
           },
         });
       } else {
-        this.clearConversations();
-        this.clearConversationAttributes();
+        const fingerprint = JSON.stringify([
+          fullName,
+          emailAddress,
+          message,
+          phoneNumber,
+          conversationCustomAttributes,
+        ]);
+        if (fingerprint !== this.lastSubmission) {
+          this.lastSubmission = fingerprint;
+          this.echoId = getUuid();
+        }
         this.$store.dispatch('conversation/createConversation', {
+          echoId: this.echoId,
           fullName: fullName,
           emailAddress: emailAddress,
           message: message,

@@ -11,6 +11,7 @@ import AccordionItem from 'dashboard/components/Accordion/AccordionItem.vue';
 import ContactConversations from './ContactConversations.vue';
 import ConversationAction from './ConversationAction.vue';
 import ConversationParticipant from './ConversationParticipant.vue';
+import AccountSnapshot from './contact/AccountSnapshot.vue';
 import ContactInfo from './contact/ContactInfo.vue';
 import ContactNotes from './contact/ContactNotes.vue';
 import ConversationInfo from './ConversationInfo.vue';
@@ -137,6 +138,12 @@ onMounted(() => {
       @close="closeContactPanel"
     />
     <ContactInfo :contact="contact" :channel-type="channelType" />
+    <AccountSnapshot
+      v-if="currentChat.meta?.hmac_verified && currentAccountId"
+      :key="`${currentAccountId}:${conversationId}`"
+      :account-id="currentAccountId"
+      :conversation-id="conversationId"
+    />
     <div class="pb-8 list-group px-2">
       <Draggable
         :list="conversationSidebarItems"

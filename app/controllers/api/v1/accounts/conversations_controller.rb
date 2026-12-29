@@ -34,7 +34,12 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
                                 .per(ATTACHMENT_RESULTS_PER_PAGE)
   end
 
-  def show; end
+  def show
+    return unless params[:account_snapshot] == '1'
+
+    snapshot = Widget::AccountSnapshot.new(@conversation.contact_inbox).fetch(force: params[:refresh_account] == '1')
+    render json: { account_snapshot: snapshot }
+  end
 
   def create
     ActiveRecord::Base.transaction do

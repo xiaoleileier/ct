@@ -18,7 +18,12 @@ export const getUserString = ({ identifier = '', user }) => {
   return `${userStringWithSortedKeys}identifier${identifier}`;
 };
 
-export const computeHashForUserData = (...args) => md5(getUserString(...args));
+export const computeHashForUserData = data => {
+  const attributes = data.user.custom_attributes;
+  return md5(
+    getUserString(data) + (attributes ? JSON.stringify(attributes) : '')
+  );
+};
 
 export const hasUserKeys = user =>
   REQUIRED_USER_KEYS.reduce((acc, key) => acc || !!user[key], false);

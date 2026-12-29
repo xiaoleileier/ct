@@ -13,6 +13,8 @@ class Api::V1::Widget::ConfigsController < Api::V1::Widget::BaseController
   end
 
   def set_contact
+    return unless auth_token_params[:inbox_id] == @web_widget.inbox.id
+
     @contact_inbox = @web_widget.inbox.contact_inboxes.find_by(
       source_id: auth_token_params[:source_id]
     )

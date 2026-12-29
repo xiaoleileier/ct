@@ -1,4 +1,5 @@
 <script>
+import { resizeJpeg } from '../helpers/resizeJpeg';
 import FileUpload from 'vue-upload-component';
 import Spinner from 'shared/components/Spinner.vue';
 import { checkFileSizeLimit } from 'shared/helpers/FileHelper';
@@ -60,77 +61,59 @@ export default {
     getFileType(fileType) {
       return fileType.includes('image') ? 'image' : 'file';
     },
-    async onFileUpload(file) {
-      if (this.globalConfig.directUploadsEnabled) {
-        await this.onDirectFileUpload(file);
-      } else {
-        await this.onIndirectFileUpload(file);
-      }
-    },
-    async onDirectFileUpload(file) {
-      if (!file) {
+    async onFileUpload(item) {
+      if (!item?.file) return;
+      if (!checkFileSizeLimit(item, MAXIMUM_FILE_UPLOAD_SIZE)) {
+        emitter.emit(BUS_EVENTS.SHOW_ALERT, {
+          message: this.$t('FILE_SIZE_LIMIT', {
+            MAXIMUM_FILE_UPLOAD_SIZE: this.fileUploadSizeLimit,
+          }),
+        });
         return;
       }
+      const token = window.authToken;
+      const current = this.$store.state.conversation.meta;
+      const active = () =>
+        current === this.$store.state.conversation.meta &&
+        token === window.authToken;
       this.isUploading = true;
       try {
-        if (checkFileSizeLimit(file, MAXIMUM_FILE_UPLOAD_SIZE)) {
-          const { websiteToken } = window.chatwootWebChannel;
-          const upload = new DirectUpload(
-            file.file,
-            `/api/v1/widget/direct_uploads?website_token=${websiteToken}`,
-            {
-              directUploadWillCreateBlobWithXHR: xhr => {
-                xhr.setRequestHeader('X-Auth-Token', window.authToken);
-              },
-            }
-          );
-
-          upload.create((error, blob) => {
-            if (error) {
-              emitter.emit(BUS_EVENTS.SHOW_ALERT, {
-                message: error,
-              });
-            } else {
-              this.onAttach({
-                file: blob.signed_id,
-                ...this.getLocalFileAttributes(file),
-              });
-            }
-          });
-        } else {
-          emitter.emit(BUS_EVENTS.SHOW_ALERT, {
-            message: this.$t('FILE_SIZE_LIMIT', {
-              MAXIMUM_FILE_UPLOAD_SIZE: this.fileUploadSizeLimit,
-            }),
-          });
+        const file = await resizeJpeg(item.file);
+        if (!active()) return;
+        let attachment = file;
+        if (this.globalConfig.directUploadsEnabled && navigator.onLine) {
+          try {
+            attachment = await this.uploadBlob(file, token);
+          } catch {
+            // The normal multipart endpoint still supports the original file.
+            attachment = file;
+          }
         }
-      } catch (error) {
-        // Error
-      }
-      this.isUploading = false;
-    },
-    async onIndirectFileUpload(file) {
-      if (!file) {
-        return;
-      }
-      this.isUploading = true;
-      try {
-        if (checkFileSizeLimit(file, MAXIMUM_FILE_UPLOAD_SIZE)) {
+        if (active())
           await this.onAttach({
-            file: file.file,
-            ...this.getLocalFileAttributes(file),
+            file: attachment,
+            ...this.getLocalFileAttributes({ file, type: file.type }),
           });
-        } else {
-          emitter.emit(BUS_EVENTS.SHOW_ALERT, {
-            message: this.$t('FILE_SIZE_LIMIT', {
-              MAXIMUM_FILE_UPLOAD_SIZE: this.fileUploadSizeLimit,
-            }),
-          });
-        }
-      } catch (error) {
-        // Error
+      } finally {
+        this.isUploading = false;
       }
-      this.isUploading = false;
+    },
+    uploadBlob(file, token) {
+      const { websiteToken } = window.chatwootWebChannel;
+      return new Promise((resolve, reject) => {
+        const upload = new DirectUpload(
+          file,
+          `/api/v1/widget/direct_uploads?website_token=${websiteToken}`,
+          {
+            directUploadWillCreateBlobWithXHR: xhr =>
+              xhr.setRequestHeader('X-Auth-Token', token),
+          }
+        );
+        upload.create((error, blob) => {
+          if (error) reject(error);
+          else resolve(blob.signed_id);
+        });
+      });
     },
     getLocalFileAttributes(file) {
       return {
@@ -154,7 +137,7 @@ export default {
     @input-file="onFileUpload"
   >
     <button class="min-h-8 min-w-8 flex items-center justify-center">
-      <FluentIcon v-if="!isUploading.image" icon="attach" />
+      <FluentIcon v-if="!isUploading" icon="attach" />
       <Spinner v-if="isUploading" size="small" />
     </button>
   </FileUpload>

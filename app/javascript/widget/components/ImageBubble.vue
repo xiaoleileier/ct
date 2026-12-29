@@ -22,7 +22,13 @@ export default {
     class="image"
   >
     <div class="wrap">
-      <img :src="thumb" alt="Picture message" @error="onImgError" />
+      <img
+        loading="lazy"
+        decoding="async"
+        :src="thumb"
+        alt="Picture message"
+        @error="onImgError"
+      />
       <span class="time">{{ readableTime }}</span>
     </div>
   </a>

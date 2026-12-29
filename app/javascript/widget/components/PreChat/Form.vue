@@ -1,4 +1,5 @@
 <script>
+import { hotQuestions } from '../../helpers/hotQuestions';
 import CustomButton from 'shared/components/Button.vue';
 import Spinner from 'shared/components/Spinner.vue';
 import { mapGetters } from 'vuex';
@@ -36,8 +37,15 @@ export default {
     return {
       locale: this.$root.$i18n.locale,
       hasErrorInPhoneInput: false,
-      message: '',
-      formValues: {},
+      formValues:
+        this.$route.query.shortcut === undefined
+          ? {}
+          : {
+              message:
+                hotQuestions(this.$root.$i18n.locale.startsWith('zh'))[
+                  Number(this.$route.query.shortcut)
+                ] || '',
+            },
       labels: {
         emailAddress: 'EMAIL_ADDRESS',
         fullName: 'FULL_NAME',
@@ -312,6 +320,13 @@ export default {
       }"
     />
 
+    <p
+      v-if="$store.state.conversation.uiFlags.createFailed"
+      role="alert"
+      class="text-sm text-n-ruby-11"
+    >
+      {{ $t('CREATE_FAILED') }}
+    </p>
     <CustomButton
       class="mt-3 mb-5 font-medium flex items-center justify-center gap-2"
       block

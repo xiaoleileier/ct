@@ -2,6 +2,7 @@ import { sendMessage } from 'widget/helpers/utils';
 import ContactsAPI from '../../api/contacts';
 import { SET_USER_ERROR } from '../../constants/errorTypes';
 import { setHeader } from '../../helpers/axios';
+let profileRequest = 0;
 const state = {
   currentUser: {},
 };
@@ -11,6 +12,7 @@ const parseErrorData = error =>
   error && error.response && error.response.data ? error.response.data : error;
 export const updateWidgetAuthToken = widgetAuthToken => {
   if (widgetAuthToken) {
+    window.authToken = widgetAuthToken;
     setHeader(widgetAuthToken);
     sendMessage({
       event: 'setAuthCookie',
@@ -26,9 +28,11 @@ export const getters = {
 };
 
 export const actions = {
-  get: async ({ commit }) => {
+  get: async ({ commit }, refresh = false) => {
+    const request = ++profileRequest;
     try {
-      const { data } = await ContactsAPI.get();
+      const { data } = await ContactsAPI.get(refresh === true);
+      if (request !== profileRequest) return;
       commit(SET_CURRENT_USER, data);
     } catch (error) {
       // Ignore error
@@ -44,6 +48,7 @@ export const actions = {
   },
   setUser: async ({ dispatch }, { identifier, user: userObject }) => {
     try {
+      profileRequest += 1;
       const {
         email,
         name,
@@ -73,8 +78,9 @@ export const actions = {
         custom_attributes,
       };
       const {
-        data: { widget_auth_token: widgetAuthToken },
+        data: { widget_auth_token: widgetAuthToken, pubsub_token: pubsubToken },
       } = await ContactsAPI.setUser(identifier, user);
+      if (pubsubToken) window.actionCable?.refreshConnector(pubsubToken);
       updateWidgetAuthToken(widgetAuthToken);
       dispatch('get');
       if (identifierHash || widgetAuthToken) {
@@ -82,9 +88,11 @@ export const actions = {
         dispatch('conversation/fetchOldConversations', {}, { root: true });
         dispatch('conversationAttributes/getAttributes', {}, { root: true });
       }
+      return true;
     } catch (error) {
       const data = parseErrorData(error);
       sendMessage({ event: 'error', errorType: SET_USER_ERROR, data });
+      return false;
     }
   },
   setCustomAttributes: async (_, customAttributes = {}) => {
@@ -105,8 +113,7 @@ export const actions = {
 
 export const mutations = {
   [SET_CURRENT_USER]($state, user) {
-    const { currentUser } = $state;
-    $state.currentUser = { ...currentUser, ...user };
+    $state.currentUser = user;
   },
 };
 

@@ -10,10 +10,10 @@ class ActionCableBroadcastJob < ApplicationJob
     CONVERSATION_STATUS_CHANGED
   ].freeze
 
-  def perform(members, event_name, data)
+  def perform(members, event_name, data, widget: false)
     return if members.blank?
 
-    broadcast_data = prepare_broadcast_data(event_name, data)
+    broadcast_data = widget ? data : prepare_broadcast_data(event_name, data)
     broadcast_to_members(members, event_name, broadcast_data)
   end
 

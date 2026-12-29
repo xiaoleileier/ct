@@ -7,7 +7,6 @@ class Captain::Llm::AssistantChatService < Llm::BaseOpenAiService
     super()
 
     @assistant = assistant
-    @messages = [system_message]
     @response = ''
     register_tools
   end
@@ -19,8 +18,9 @@ class Captain::Llm::AssistantChatService < Llm::BaseOpenAiService
   #
   # NOTE: Parameters are provided as keyword arguments to improve clarity and avoid relying on
   # positional ordering.
-  def generate_response(additional_message: nil, message_history: [], role: 'user')
-    @messages += message_history
+  def generate_response(additional_message: nil, message_history: [], role: 'user', contact: nil, inbox_id: nil)
+    @metrics_inbox_id = inbox_id
+    @messages = [system_message(contact), *message_history]
     @messages << { role: role, content: additional_message } if additional_message.present?
     request_chat_completion
   end
@@ -32,11 +32,9 @@ class Captain::Llm::AssistantChatService < Llm::BaseOpenAiService
     @tool_registry.register_tool(Captain::Tools::SearchDocumentationService)
   end
 
-  def system_message
-    {
-      role: 'system',
-      content: Captain::Llm::SystemPromptsService.assistant_response_generator(@assistant.name, @assistant.config['product_name'], @assistant.config)
-    }
+  def system_message(contact)
+    prompt = Captain::Llm::SystemPromptsService.assistant_response_generator(@assistant.name, @assistant.config['product_name'], @assistant.config)
+    { role: 'system', content: prompt + Captain::ContactContext.render(contact) }
   end
 
   def persist_message(message, message_type = 'assistant')

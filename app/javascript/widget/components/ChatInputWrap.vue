@@ -1,20 +1,25 @@
 <script>
 import { mapGetters } from 'vuex';
 
-import ChatAttachmentButton from 'widget/components/ChatAttachment.vue';
+import { defineAsyncComponent } from 'vue';
 import ChatSendButton from 'widget/components/ChatSendButton.vue';
 import configMixin from '../mixins/configMixin';
 import FluentIcon from 'shared/components/FluentIcon/Index.vue';
 import ResizableTextArea from 'shared/components/ResizableTextArea.vue';
 
-import EmojiInput from 'shared/components/emoji/EmojiInput.vue';
+const drafts = new Map();
+let draftOwner;
 
 export default {
   name: 'ChatInputWrap',
   components: {
-    ChatAttachmentButton,
+    ChatAttachmentButton: defineAsyncComponent(
+      () => import('./ChatAttachment.vue')
+    ),
     ChatSendButton,
-    EmojiInput,
+    EmojiInput: defineAsyncComponent(
+      () => import('shared/components/emoji/EmojiInput.vue')
+    ),
     FluentIcon,
     ResizableTextArea,
   },
@@ -44,6 +49,9 @@ export default {
       shouldShowFilePicker: 'appConfig/getShouldShowFilePicker',
       shouldShowEmojiPicker: 'appConfig/getShouldShowEmojiPicker',
     }),
+    thread() {
+      return this.$store.state.conversationAttributes.id;
+    },
     showAttachment() {
       return (
         this.shouldShowFilePicker &&
@@ -56,6 +64,20 @@ export default {
     },
   },
   watch: {
+    thread: {
+      immediate: true,
+      handler(id) {
+        if (draftOwner !== window.authToken) drafts.clear();
+        draftOwner = window.authToken;
+        this.userInput = drafts.get(id) || '';
+      },
+    },
+    userInput(value) {
+      if (!this.thread || draftOwner !== window.authToken) return;
+      if (value) drafts.set(this.thread, value);
+      else drafts.delete(this.thread);
+      if (drafts.size > 20) drafts.delete(drafts.keys().next().value);
+    },
     isWidgetOpen(isWidgetOpen) {
       if (isWidgetOpen) {
         this.focusInput();
@@ -63,10 +85,10 @@ export default {
     },
   },
   unmounted() {
-    document.removeEventListener('keypress', this.handleEnterKeyPress);
+    window.visualViewport?.removeEventListener('resize', this.keepVisible);
   },
   mounted() {
-    document.addEventListener('keypress', this.handleEnterKeyPress);
+    window.visualViewport?.addEventListener('resize', this.keepVisible);
     if (this.isWidgetOpen) {
       this.focusInput();
     }
@@ -78,13 +100,11 @@ export default {
     },
     onFocus() {
       this.isFocused = true;
-      setTimeout(() => {
-        this.$el?.scrollIntoView?.({
-          block: 'nearest',
-          inline: 'nearest',
-          behavior: 'smooth',
-        });
-      }, 300);
+      this.keepVisible();
+    },
+    keepVisible() {
+      if (this.isFocused)
+        this.$el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     },
     handleButtonClick() {
       if (this.userInput && this.userInput.trim()) {
@@ -94,7 +114,13 @@ export default {
       this.focusInput();
     },
     handleEnterKeyPress(e) {
-      if (e.keyCode === 13 && !e.shiftKey) {
+      if (
+        e.target.tagName === 'TEXTAREA' &&
+        !e.isComposing &&
+        e.keyCode !== 229 &&
+        !e.shiftKey &&
+        !e.defaultPrevented
+      ) {
         e.preventDefault();
         this.handleButtonClick();
       }
@@ -138,6 +164,7 @@ export default {
       '!shadow-n-strong dark:!shadow-n-strong': !isFocused,
     }"
     @keydown.esc="hideEmojiPicker"
+    @keydown.enter="handleEnterKeyPress"
   >
     <ResizableTextArea
       id="chat-input"

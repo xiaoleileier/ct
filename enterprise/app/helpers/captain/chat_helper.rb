@@ -11,7 +11,13 @@ module Captain::ChatHelper
     tools = @tool_registry&.registered_tools
     chat_params[:tools] = tools if tools.present? && tools.any?
 
-    response = @client.chat(parameters: chat_params)
+    response = if @reply_stream
+                 @client.chat(parameters: chat_params) do |client, params|
+                   Captain::Llm::StreamCompletion.new(@reply_stream).run(client, params)
+                 end
+               else
+                 @client.chat(parameters: chat_params)
+               end
     if @metrics_inbox_id && response.is_a?(Hash) && response.dig('usage', 'total_tokens')
       usage = response['usage']
       Widget::SupportMetrics.usage(@metrics_inbox_id, response['model'], usage['prompt_tokens'], usage['completion_tokens'], usage['total_tokens'])

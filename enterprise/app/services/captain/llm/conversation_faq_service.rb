@@ -5,29 +5,29 @@ class Captain::Llm::ConversationFaqService < Llm::BaseOpenAiService
     super()
     @assistant = assistant
     @conversation = conversation
-    @content = conversation.to_llm_text
+    @sample = Captain::Conversation::LearningSample.new(conversation)
+    @content = @sample.transcript
   end
 
   # Generates and deduplicates FAQs from conversation content
   # Skips processing if there was no human interaction
   def generate_and_deduplicate
-    return [] if no_human_interaction?
+    return [] if content.blank?
 
-    new_faqs = generate
+    new_faqs = Array(generate).select do |faq|
+      faq.is_a?(Hash) && @sample.safe?(faq['question']) && @sample.safe?(faq['answer']) &&
+        faq['question'].size <= 200 && faq['answer'].size <= 1200
+    end.uniq { |faq| faq['question'] }.first(3)
     return [] if new_faqs.empty?
 
     duplicate_faqs, unique_faqs = find_and_separate_duplicates(new_faqs)
-    save_new_faqs(unique_faqs)
     log_duplicate_faqs(duplicate_faqs) if Rails.env.development?
+    save_new_faqs(unique_faqs)
   end
 
   private
 
   attr_reader :content, :conversation, :assistant
-
-  def no_human_interaction?
-    conversation.first_reply_created_at.nil?
-  end
 
   def find_and_separate_duplicates(faqs)
     duplicate_faqs = []
@@ -38,7 +38,8 @@ class Captain::Llm::ConversationFaqService < Llm::BaseOpenAiService
       embedding = Captain::Llm::EmbeddingService.new.get_embedding(combined_text)
       similar_faqs = find_similar_faqs(embedding)
 
-      if similar_faqs.any?
+      correction = @sample.correction? && similar_faqs.all?(&:approved?)
+      if assistant.responses.exists?(question: faq['question'], answer: faq['answer']) || (similar_faqs.any? && !correction)
         duplicate_faqs << { faq: faq, similar_faqs: similar_faqs }
       else
         unique_faqs << faq
@@ -53,17 +54,19 @@ class Captain::Llm::ConversationFaqService < Llm::BaseOpenAiService
 
     similar_faqs = assistant
                    .responses
-                   .nearest_neighbors(:embedding, embedding, distance: 'cosine')
-    Rails.logger.debug(similar_faqs.map { |faq| [faq.question, faq.neighbor_distance] })
+                   .nearest_neighbors(:embedding, embedding, distance: 'cosine').limit(5)
     similar_faqs.select { |record| record.neighbor_distance < DISTANCE_THRESHOLD }
   rescue StandardError => e
-    Rails.logger.warn "[ConversationFaqService] find_similar_faqs error: #{e.message}"
+    Rails.logger.warn "[ConversationFaqService] find_similar_faqs error: #{e.class}"
     []
   end
 
   def save_new_faqs(faqs)
+    return [] unless conversation.reload.resolved? && conversation.inbox.captain_assistant == assistant
+    return [] unless Captain::Conversation::LearningSample.new(conversation).transcript == content
+
     faqs.map do |faq|
-      assistant.responses.create!(
+      assistant.responses.find_or_create_by!(
         question: faq['question'],
         answer: faq['answer'],
         status: 'pending',
@@ -76,20 +79,13 @@ class Captain::Llm::ConversationFaqService < Llm::BaseOpenAiService
     return if duplicate_faqs.empty?
 
     Rails.logger.info "Found #{duplicate_faqs.length} duplicate FAQs:"
-    duplicate_faqs.each do |duplicate|
-      Rails.logger.info(
-        "Q: #{duplicate[:faq]['question']}\n" \
-        "A: #{duplicate[:faq]['answer']}\n\n" \
-        "Similar existing FAQs: #{duplicate[:similar_faqs].map { |f| "Q: #{f.question} A: #{f.answer}" }.join(', ')}"
-      )
-    end
   end
 
   def generate
     response = @client.chat(parameters: chat_parameters)
     parse_response(response)
   rescue OpenAI::Error => e
-    Rails.logger.error "OpenAI API Error: #{e.message}"
+    Rails.logger.error "Captain FAQ generation failed: #{e.class}"
     []
   end
 
@@ -118,9 +114,10 @@ class Captain::Llm::ConversationFaqService < Llm::BaseOpenAiService
     return [] if content.nil?
 
     clean_str = content.to_s.gsub(/\A```(?:json)?\s*/i, '').gsub(/\s*```\z/, '').strip
-    JSON.parse(clean_str).fetch('faqs', [])
+    parsed = JSON.parse(clean_str)
+    parsed.is_a?(Hash) ? parsed.fetch('faqs', []) : []
   rescue JSON::ParserError => e
-    Rails.logger.error "Error in parsing GPT processed response: #{e.message}"
+    Rails.logger.error "Invalid FAQ response: #{e.class}"
     []
   end
 end

@@ -13,8 +13,11 @@ import {
 
 const store = useStore();
 const channel = window.chatwootWebChannel;
-const settings = { ...reminderDefaults, ...channel.telegramReminder };
-const url = telegramUrl(channel.telegramGroupUrl);
+const settings = computed(() => ({
+  ...reminderDefaults,
+  ...channel.telegramReminder,
+}));
+const url = computed(() => telegramUrl(channel.telegramGroupUrl));
 const key = `cw:telegram-reminder:${channel.websiteToken}`;
 const visible = ref(false);
 const pageVisible = ref(document.visibilityState !== 'hidden');
@@ -23,7 +26,12 @@ const open = computed(
   () => !IFrameHelper.isIFrame() || store.getters['appConfig/getIsWidgetOpen']
 );
 const waiting = computed(() => {
-  if (!settings.enabled || !url || !open.value || !pageVisible.value)
+  if (
+    !settings.value.enabled ||
+    !url.value ||
+    !open.value ||
+    !pageVisible.value
+  )
     return null;
   const { id, status } = store.state.conversationAttributes;
   if (
@@ -61,7 +69,7 @@ function show(onClose = false) {
   if (
     !waiting.value ||
     visible.value ||
-    wasReminded(key, settings.cooldown_hours)
+    wasReminded(key, settings.value.cooldown_hours)
   )
     return false;
   clearTimeout(timer);
@@ -72,7 +80,7 @@ function show(onClose = false) {
   return true;
 }
 function beforeClose(event) {
-  if (settings.on_close && show(true)) event.preventDefault();
+  if (settings.value.on_close && show(true)) event.preventDefault();
 }
 function dismiss() {
   visible.value = false;
@@ -90,17 +98,17 @@ function syncVisibility() {
   pageVisible.value = document.visibilityState !== 'hidden';
 }
 watch(
-  waiting,
-  message => {
+  [waiting, settings, url],
+  ([message]) => {
     clearTimeout(timer);
     visible.value = false;
     armClose(false);
-    if (!message || wasReminded(key, settings.cooldown_hours)) return;
+    if (!message || wasReminded(key, settings.value.cooldown_hours)) return;
     const seconds = message.content_attributes?.captain_handoff
-      ? settings.handoff_seconds
-      : settings.wait_seconds;
+      ? settings.value.handoff_seconds
+      : settings.value.wait_seconds;
     const elapsed = Math.max(0, Date.now() - Number(message.created_at) * 1000);
-    if (settings.on_close) armClose(true);
+    if (settings.value.on_close) armClose(true);
     timer = setTimeout(() => show(), Math.max(0, seconds * 1000 - elapsed));
   },
   { immediate: true }

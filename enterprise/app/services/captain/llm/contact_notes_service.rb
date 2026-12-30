@@ -4,12 +4,14 @@ class Captain::Llm::ContactNotesService < Llm::BaseOpenAiService
     @assistant = assistant
     @conversation = conversation
     @contact = conversation.contact
-    @content = "#Contact\n\n#{@contact.to_llm_text} \n\n#Conversation\n\n#{@conversation.to_llm_text}"
+    rows = conversation.messages.where(private: false, message_type: [:incoming, :outgoing])
+                       .where("content_attributes ->> 'deleted' IS DISTINCT FROM 'true'").reorder(id: :desc).limit(40).pluck(:message_type, :content)
+    @content = rows.reverse.map { |role, text| "#{role}: #{Captain::Redaction.clean(text).truncate(1000)}" }.join("\n")
   end
 
   def generate_and_update_notes
     generate_notes.each do |note|
-      @contact.notes.create!(content: note)
+      @contact.notes.create!(content: Captain::Redaction.clean(note))
     end
   end
 
@@ -21,7 +23,7 @@ class Captain::Llm::ContactNotesService < Llm::BaseOpenAiService
     response = @client.chat(parameters: chat_parameters)
     parse_response(response)
   rescue OpenAI::Error => e
-    Rails.logger.error "OpenAI API Error: #{e.message}"
+    Rails.logger.error "OpenAI API Error: #{e.class}"
     []
   end
 
@@ -52,7 +54,7 @@ class Captain::Llm::ContactNotesService < Llm::BaseOpenAiService
     clean_str = content.to_s.gsub(/\A```(?:json)?\s*/i, '').gsub(/\s*```\z/, '').strip
     JSON.parse(clean_str).fetch('notes', [])
   rescue JSON::ParserError => e
-    Rails.logger.error "Error in parsing GPT processed response: #{e.message}"
+    Rails.logger.error "Error in parsing GPT processed response: #{e.class}"
     []
   end
 end

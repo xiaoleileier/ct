@@ -2,7 +2,8 @@ require 'net/http'
 
 # Only administrators of the deployment configure endpoints, one per inbox.
 class Widget::AccountSnapshot
-  FIELDS = %w[plan balance used_traffic total_traffic remaining_traffic traffic_percent expire_time account_status site_name].freeze
+  FIELDS = %w[plan balance used_traffic total_traffic remaining_traffic traffic_percent expire_time account_status site_name
+              reset_day device_limit plan_id auto_renewal latest_order_status pending_orders open_tickets].freeze
 
   def initialize(contact_inbox)
     @link = contact_inbox

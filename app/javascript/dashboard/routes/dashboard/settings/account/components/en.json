@@ -44,7 +44,19 @@
       "ai_seconds": "Avg. AI reply (s)",
       "cost": "Estimated cost (USD)",
       "csat": "Avg. satisfaction / 5",
-      "captain_only": "Resolved without agent / Captain chats"
+      "ai_solved": "AI votes: solved",
+      "ai_unsolved": "AI votes: not solved",
+      "ai_rating": "Solved / AI votes",
+      "ai_timeout": "AI reply timeouts",
+      "captain_only": "Resolved without agent / Captain chats",
+      "ai_cancelled": "Interrupted requests",
+      "ai_requests": "Model requests",
+      "ai_success": "Successful requests",
+      "ai_success_rate": "Model success rate",
+      "ai_fallback": "Backup requests",
+      "ai_visitors": "Distinct AI visitors",
+      "ai_limited": "Rate-limited handoffs",
+      "sdk_load_failed": "SDK load failures"
     },
     "period": "Reporting period",
     "period1": "Today",
@@ -52,7 +64,9 @@
     "period30": "Last 30 days",
     "questions": "Include frequent and unanswered questions (latest 1,000 eligible messages)",
     "trend": "Daily: AI / local / handoffs",
-    "frequency": "{total} asked · {unanswered} unanswered",
+    "faqOutcomes": "FAQ results · exact answers with feedback",
+    "faqRate": "FAQ #{id} · {solved}/{total} solved ({rate})",
+    "frequency": "{total} asked · {unanswered} unanswered · {gap} possible gaps · {solved} marked solved",
     "draft": "Edit FAQ draft",
     "saved": "Published",
     "review": "Remove all personal information and verify the answer before publishing to Captain assistant #{id}.",
@@ -74,7 +88,7 @@
     },
     "relay": {
       "bindings": "Authorized agents (one Telegram numeric ID=Chatwoot user ID per line)",
-      "digest": "Remind agents after 10 minutes without a reply and send a daily report at 09:00 (server time)",
+      "digest": "Alert on clustered issues, remind agents after 10 minutes without a reply and send a daily report at 09:00 (server time)",
       "token": "Telegram bot token",
       "tokenHelp": "Create a bot with BotFather on Telegram and enter its token here.",
       "group": "Telegram group ID",
@@ -91,7 +105,11 @@
       "ready": "The bot can manage topics.",
       "denied": "Make the bot an administrator with permission to manage topics.",
       "failed": "Connection failed. Check the bot token."
-    }
+    },
+    "report": "AI support report",
+    "settings": "Account settings",
+    "visitors": "Top 10 visitors by model requests",
+    "visitor": "Contact {id} · {calls} requests · {tokens} reported tokens"
   },
   "zh_CN": {
     "fields": {
@@ -138,7 +156,19 @@
       "ai_seconds": "AI 平均回复时间（秒）",
       "cost": "预估费用（美元）",
       "csat": "平均满意度（满分 5 分）",
-      "captain_only": "无需人工解决的会话数 / Captain 会话数"
+      "ai_solved": "AI 评价：已解决",
+      "ai_unsolved": "AI 评价：未解决",
+      "ai_rating": "AI 已解决票数 / 总票数",
+      "ai_timeout": "AI 回复超时",
+      "captain_only": "无需人工解决的会话数 / Captain 会话数",
+      "ai_cancelled": "已中断请求",
+      "ai_requests": "模型请求",
+      "ai_success": "模型请求成功",
+      "ai_success_rate": "模型请求成功率",
+      "ai_fallback": "备用接口调用",
+      "ai_visitors": "模型接待人数（去重）",
+      "ai_limited": "限流转人工",
+      "sdk_load_failed": "组件脚本加载失败"
     },
     "period": "统计周期",
     "period1": "今天",
@@ -146,7 +176,9 @@
     "period30": "最近 30 天",
     "questions": "统计常见问题和未回复问题（最近 1,000 条符合条件的消息）",
     "trend": "每日趋势：AI 回复 / 本地回复 / 转人工",
-    "frequency": "共提问 {total} 次，其中 {unanswered} 次未回复",
+    "faqOutcomes": "知识库解决率 · 仅统计原文命中且收到评价的回答",
+    "faqRate": "问答 #{id} · {solved}/{total} 已解决（{rate}）",
+    "frequency": "共提问 {total} 次，其中 {unanswered} 次未回复 · 疑似知识缺口 {gap} 次 · 标记已解决 {solved} 次",
     "draft": "编辑常见问题草稿",
     "saved": "已发布",
     "review": "请先删除所有个人信息并核实答案，再发布到 Captain 助手（编号 {id}）。",
@@ -168,14 +200,14 @@
     },
     "relay": {
       "bindings": "授权客服（每行一组，格式：Telegram 数字 ID=Chatwoot 用户 ID）",
-      "digest": "访客消息超过 10 分钟未回复时提醒客服，并在每天 09:00 发送日报（服务器时间）",
+      "digest": "集中故障预警，访客消息超过 10 分钟未回复时提醒客服，并在每天 09:00 发送日报（服务器时间）",
       "token": "Telegram 机器人令牌",
       "tokenHelp": "请在 Telegram 中通过 BotFather 创建机器人，并在此填写令牌。",
       "group": "Telegram 群组编号",
       "groupHelp": "请使用已开启话题功能的超级群组（编号以 -100 开头），将机器人设为管理员并授予管理话题的权限。",
       "report": "Telegram 机器人检测报告",
       "topics": "群组已开启话题功能",
-      "tips": "请在下方逐行填写授权客服信息。使用 /assign 转接客服、/block 屏蔽访客、/del 撤回消息。",
+      "tips": "请在下方逐行填写授权客服信息。使用 /assign 转接客服、/block 确认后屏蔽访客、/del 撤回消息。",
       "guide": "配置指南",
       "create": "发送 /newbot 创建机器人，将获取的令牌填入下方。",
       "enable": "在 Telegram 超级群组的设置中开启话题功能。",
@@ -185,6 +217,10 @@
       "ready": "机器人已获得管理话题的权限。",
       "denied": "机器人权限不足，请将机器人设为管理员并授予管理话题的权限。",
       "failed": "连接失败，请检查机器人令牌是否正确。"
-    }
+    },
+    "report": "AI 客服运营报表",
+    "settings": "返回账户设置",
+    "visitors": "模型请求最多的 10 位访客",
+    "visitor": "联系人 {id} · 请求 {calls} 次 · 已报告词元 {tokens}"
   }
 }

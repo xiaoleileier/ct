@@ -21,7 +21,7 @@ class Captain::Tools::SearchDocumentationService < Captain::Tools::BaseService
   end
 
   def execute(arguments)
-    query = arguments['search_query']
+    query = Captain::Redaction.clean(arguments['search_query'])
 
     responses = begin
       base_scope = assistant.account.captain_assistant_responses.where(
@@ -29,12 +29,13 @@ class Captain::Tools::SearchDocumentationService < Captain::Tools::BaseService
       )
       base_scope.where(status: 1).search(query)
     rescue StandardError => e
-      Rails.logger.warn "SearchDocumentationService search error: #{e.message}"
+      Rails.logger.warn "SearchDocumentationService search error: #{e.class}"
       []
     end
 
     return 'No FAQs found for the given query' if responses.blank?
 
+    Current.captain_evidence&.capture(responses)
     responses.map { |response| format_response(response) }.join
   end
 

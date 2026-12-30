@@ -21,7 +21,7 @@ module Concerns::Agentable
       contact_data = state[:contact] || {}
       enhanced_context = enhanced_context.merge(
         conversation: conversation_data.slice(:id, :display_id, :status),
-        contact: contact_data.slice(:name),
+        contact: contact_data.slice(:name).transform_values { |value| Captain::Redaction.clean(value) },
         customer_context: Captain::ContactContext.render(state.fetch(:customer_profile, contact_data))
       )
     end

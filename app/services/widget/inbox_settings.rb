@@ -1,5 +1,7 @@
 # Only visitor-visible fields belong in this payload. Never broadcast contact or session details.
 class Widget::InboxSettings
+  REMINDER_FIELDS = %w[enabled on_close wait_seconds handoff_seconds cooldown_hours title description join_label stay_label].freeze
+
   def self.stream(inbox_id)
     "widget_settings:#{inbox_id}"
   end
@@ -14,7 +16,12 @@ class Widget::InboxSettings
   end
 
   def as_json(*)
+    settings = @inbox.account.settings || {}
     {
+      hotQuestions: @inbox.account.custom_hot_questions,
+      telegramGroupUrl: settings['telegram_group_url'],
+      telegramReminder: settings['telegram_reminder']&.slice(*REMINDER_FIELDS),
+      widgetProfileFields: Array(settings['widget_profile_fields']) & (Widget::AccountSnapshot::FIELDS + ['masked_email']),
       hasAConnectedAgentBot: @inbox.agent_bot.present?,
       avatarUrl: @inbox.avatar_url, websiteName: @inbox.name,
       welcomeTitle: @channel.welcome_title.to_s, welcomeTagline: @channel.welcome_tagline.to_s,

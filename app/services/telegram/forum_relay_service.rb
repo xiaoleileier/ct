@@ -56,12 +56,12 @@ class Telegram::ForumRelayService
       HTTParty.post(api_url('closeForumTopic', account), body: {
         chat_id: gid,
         message_thread_id: topic_id
-      })
-    elsif conversation.open?
+      }, timeout: 5)
+    elsif conversation.open? || conversation.pending?
       HTTParty.post(api_url('reopenForumTopic', account), body: {
         chat_id: gid,
         message_thread_id: topic_id
-      })
+      }, timeout: 5)
     end
   rescue StandardError => e
     Rails.logger.warn "Telegram Forum Relay status change failed: #{e.class}"
@@ -154,90 +154,39 @@ class Telegram::ForumRelayService
     end
   end
 
-  def build_profile_card_text(conv_url = nil, force: false)
-    contact.reload rescue nil
-    conversation.reload rescue nil
-
-    frontend_url = ENV['FRONTEND_URL'].presence || 'http://localhost:3000'
-    url = conv_url || "#{frontend_url}/app/accounts/#{account.id}/conversations/#{conversation.display_id}"
-
-    # Smart email detection
-    email = contact.email.presence ||
-            (contact.name.to_s.match?(URI::MailTo::EMAIL_REGEXP) ? contact.name : nil) ||
-            (contact.identifier.to_s.match?(URI::MailTo::EMAIL_REGEXP) ? contact.identifier : nil) ||
-            (contact.custom_attributes&.dig('user_id').to_s.presence if contact.custom_attributes&.dig('user_id').to_s.match?(URI::MailTo::EMAIL_REGEXP))
-
-    location = [contact.additional_attributes&.dig('city'), contact.additional_attributes&.dig('country_name')].compact.join(', ')
-    location_line = location.present? ? "🌍 <b>地理位置</b>: #{CGI.escapeHTML(location)}\n" : ''
-
+  def build_profile_card_text(_conv_url = nil, force: false)
+    conversation.reload
     snapshot = Widget::AccountSnapshot.new(conversation.contact_inbox).fetch(force: force)
-    attr_lines = if snapshot.present?
-                   snapshot.map { |key, value| "#{key}: #{CGI.escapeHTML(value.to_s)}" }
-                 else
-                   format_contact_attributes(email)
-                 end
-    attr_section = attr_lines.present? ? "#{attr_lines.join("\n")}\n" : ''
-
-    assignee_name = conversation.assignee&.name || '未指派'
-    link = conversation.contact_inbox
-    previous = link.conversations.where(inbox_id: inbox.id, contact_id: contact.id).where('id < ?', conversation.id)
-                   .reorder(id: :desc).first if link&.hmac_verified?
-    previous_line = previous ? "上次会话 ##{previous.display_id} · #{previous.status}\n" : ''
-    referer = conversation.additional_attributes['referer'].to_s.split(/[?#]/).first
-    labels = conversation.label_list
-    labels_line = labels.any? ? "🏷️ <b>会话标签</b>: #{CGI.escapeHTML(labels.join(', '))}\n" : ''
-
-    status_str = case conversation.status
-                 when 'open' then '🟢 处理中'
-                 when 'resolved' then '✅ 已解决'
-                 when 'pending' then inbox.try(:captain_active?) ? '🤖 Captain AI' : '⏳ 待处理'
-                 when 'snoozed' then '💤 已暂停'
-                 else conversation.status
-                 end
-
-    <<~HTML.strip
-      🎉 <b>客户画像与会话详情 (会话 ##{conversation.display_id})</b>
-      ━━━━━━━━━━━━━━━━━━━━
-      👤 <b>客户姓名</b>: #{CGI.escapeHTML(contact.name.presence || '新访客')}
-      📧 <b>电子邮箱</b>: #{CGI.escapeHTML(email.presence || '未留')}
-      📱 <b>联系电话</b>: #{contact.phone_number.presence || '未留'}
-      #{previous_line}#{attr_section}#{location_line}🌐 <b>来源页面</b>: #{CGI.escapeHTML(referer.presence || '直接访问')}
-      📥 <b>接入渠道</b>: #{CGI.escapeHTML(inbox.name)}
-      📌 <b>会话状态</b>: #{status_str} | <b>责任客服</b>: #{CGI.escapeHTML(assignee_name)}
-      #{labels_line}🔗 <a href="#{url}">点击在客服后台打开此会话</a>
-      ━━━━━━━━━━━━━━━━━━━━
-      💡 <i>提示: 点击下方快捷按钮操作，或直接回复消息。发送 <code>/help</code> 查看全部指令。</i>
-    HTML
+    Telegram::ProfileCard.new(conversation, snapshot).text
   end
 
   def build_profile_card_buttons(conv_url = nil)
     frontend_url = ENV['FRONTEND_URL'].presence || 'http://localhost:3000'
     url = conv_url || "#{frontend_url}/app/accounts/#{account.id}/conversations/#{conversation.display_id}"
+    Telegram::ProfileMenu.new(conversation).main(url)
+  end
 
-    keyboard = {
-      inline_keyboard: [
-        [
-          { text: '人工接管', callback_data: "takeover:#{conversation.id}" },
-          { text: '恢复 AI', callback_data: "resume:#{conversation.id}" },
-          { text: '历史会话', callback_data: "history:#{conversation.id}" }
-        ],
-        [
-          { text: '📊 刷新数据', callback_data: "info:#{conversation.id}" },
-          { text: '✅ 解决并关闭', callback_data: "resolve:#{conversation.id}" }
-        ],
-        [
-          { text: '🏷️ 标记已留资', callback_data: "lead:#{conversation.id}" },
-          { text: '🚫 屏蔽/拉黑', callback_data: "block:#{conversation.id}" }
-        ],
-        [
-          { text: '🔗 打开客服后台', url: url }
-        ]
-      ]
-    }
-    if conversation.contact_inbox&.hmac_verified?
-      keyboard[:inline_keyboard] << [{ text: '复制会话编号', copy_text: { text: conversation.display_id.to_s } }]
+  def edit_card(buttons: nil, force: false, preview: nil)
+    card = conversation.additional_attributes['telegram_card_message_id']
+    return false unless card && self.class.configured?(account)
+
+    body = { chat_id: self.class.group_id(account), message_id: card }
+    if buttons && !preview
+      endpoint = 'editMessageReplyMarkup'
+    else
+      endpoint = 'editMessageText'
+      text = build_profile_card_text(force: force)
+      return false if card != conversation.additional_attributes['telegram_card_message_id']
+
+      text = "#{text}\n\n<b>待发送内容</b>\n#{CGI.escapeHTML(preview)}" if preview
+      body.merge!(text: text, parse_mode: 'HTML', disable_web_page_preview: true)
     end
-    keyboard
+    body[:reply_markup] = (buttons || build_profile_card_buttons).to_json
+    result = HTTParty.post(self.class.api_url(endpoint, account), body: body, timeout: 5).parsed_response
+    result['ok'] || result['description'].to_s.include?('message is not modified')
+  rescue StandardError => e
+    Rails.logger.warn "Telegram card refresh failed: #{e.class}"
+    false
   end
 
   def send_initial_profile_card(topic_id)
@@ -251,7 +200,7 @@ class Telegram::ForumRelayService
       parse_mode: 'HTML',
       disable_web_page_preview: true,
       reply_markup: buttons.to_json
-    })
+    }, timeout: 5)
 
     if res.success? && res.parsed_response['ok']
       card_msg_id = res.parsed_response.dig('result', 'message_id')
@@ -260,50 +209,7 @@ class Telegram::ForumRelayService
     end
   end
 
-  public :build_profile_card_text, :build_profile_card_buttons, :send_initial_profile_card
-
-  def format_contact_attributes(email)
-    lines = []
-    ca = contact.custom_attributes || {}
-
-    # User ID / Identifier (if distinct from email and name)
-    uid = contact.identifier.presence || ca['user_id'].presence
-    lines << "🆔 <b>用户 ID</b>: #{CGI.escapeHTML(uid.to_s)}" if uid.present? && uid != email && uid != contact.name
-
-    # 1. Plan / Subscription
-    lines << "💎 <b>当前套餐</b>: #{CGI.escapeHTML(ca['plan'].to_s)}" if ca['plan'].present?
-
-    # 2. Balance / Money
-    lines << "💰 <b>账户余额</b>: #{CGI.escapeHTML(ca['balance'].to_s)}" if ca['balance'].present?
-
-    # 3. Traffic usage (formatted: used / total (remaining, percent))
-    if ca['used_traffic'].present? || ca['total_traffic'].present?
-      traffic_str = [ca['used_traffic'], ca['total_traffic']].compact.join(' / ')
-      extra_traffic = []
-      extra_traffic << "剩余 #{ca['remaining_traffic']}" if ca['remaining_traffic'].present?
-      extra_traffic << "#{ca['traffic_percent']}%" if ca['traffic_percent'].present?
-      traffic_str += " (#{extra_traffic.join(', ')})" if extra_traffic.present?
-      lines << "📊 <b>流量使用</b>: #{CGI.escapeHTML(traffic_str)}"
-    end
-
-    # 4. Expiration date
-    lines << "⏳ <b>到期时间</b>: #{CGI.escapeHTML(ca['expire_time'].to_s)}" if ca['expire_time'].present?
-
-    # 5. Account status
-    lines << "🟢 <b>账户状态</b>: #{CGI.escapeHTML(ca['account_status'].to_s)}" if ca['account_status'].present?
-
-    # 6. Site / Airport name
-    lines << "🏢 <b>所属站点</b>: #{CGI.escapeHTML(ca['site_name'].to_s)}" if ca['site_name'].present?
-
-    # 7. Device / Platform
-    device_info = [ca['device_platform'], ca['app_version'] || ca['device_name']].compact.join(' / ')
-    lines << "💻 <b>设备系统</b>: #{CGI.escapeHTML(device_info)}" if device_info.present?
-
-    # 8. Registration date
-    lines << "📅 <b>注册时间</b>: #{CGI.escapeHTML(ca['registered_at'].to_s)}" if ca['registered_at'].present?
-
-    lines
-  end
+  public :edit_card, :build_profile_card_text, :build_profile_card_buttons, :send_initial_profile_card
 
   def relay_message(topic_id)
     sender_prefix = if message.incoming?

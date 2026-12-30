@@ -8,6 +8,8 @@ class CaptainListener < BaseListener
     return unless conversation.inbox.captain_active?
 
     Captain::Llm::ContactNotesService.new(assistant, conversation).generate_and_update_notes if assistant.config['feature_memory'].present?
-    Captain::Llm::ConversationFaqService.new(assistant, conversation).generate_and_deduplicate if assistant.config['feature_faq'].present?
+    return unless ActiveModel::Type::Boolean.new.cast(assistant.config['feature_faq'])
+
+    Captain::Llm::ConversationFaqService.new(assistant, conversation).generate_and_deduplicate
   end
 end

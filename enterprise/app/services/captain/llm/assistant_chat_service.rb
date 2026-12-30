@@ -18,7 +18,8 @@ class Captain::Llm::AssistantChatService < Llm::BaseOpenAiService
   #
   # NOTE: Parameters are provided as keyword arguments to improve clarity and avoid relying on
   # positional ordering.
-  def generate_response(additional_message: nil, message_history: [], role: 'user', contact: nil, inbox_id: nil)
+  def generate_response(additional_message: nil, message_history: [], role: 'user', contact: nil, inbox_id: nil, stream: nil)
+    @reply_stream = stream
     @metrics_inbox_id = inbox_id
     @messages = [system_message(contact), *message_history]
     @messages << { role: role, content: additional_message } if additional_message.present?

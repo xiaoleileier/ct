@@ -57,6 +57,7 @@ class Api::V1::AccountsController < Api::BaseController
     @account.settings.merge!(settings_params.to_h)
     @account.custom_attributes['onboarding_step'] = 'invite_team' if @account.custom_attributes['onboarding_step'] == 'account_update'
     @account.save!
+    broadcast_widget_settings if @account.saved_change_to_settings?
   end
 
   def update_active_at
@@ -66,6 +67,18 @@ class Api::V1::AccountsController < Api::BaseController
   end
 
   private
+
+  def broadcast_widget_settings
+    before, after = @account.saved_change_to_settings
+    keys = %w[widget_hot_questions telegram_group_url telegram_reminder widget_profile_fields]
+    return if before.to_h.slice(*keys) == after.to_h.slice(*keys)
+
+    @account.inboxes.where(channel_type: 'Channel::WebWidget').includes(:channel).find_each do |inbox|
+      ActionCable.server.broadcast(Widget::InboxSettings.stream(inbox.id), Widget::InboxSettings.event(inbox))
+    end
+  rescue StandardError => e
+    Rails.logger.warn("Widget broadcast failed: #{e.class}")
+  end
 
   def ensure_account_name
     # ensure that account_name and user_full_name is present

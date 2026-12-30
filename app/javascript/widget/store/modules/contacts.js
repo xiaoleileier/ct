@@ -28,6 +28,10 @@ export const getters = {
 };
 
 export const actions = {
+  reloadProfile: ({ commit, state: contacts, dispatch }) => {
+    commit(SET_CURRENT_USER, { ...contacts.currentUser, profile: {} });
+    return dispatch('get');
+  },
   get: async ({ commit }, refresh = false) => {
     const request = ++profileRequest;
     try {

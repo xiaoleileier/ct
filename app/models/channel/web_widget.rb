@@ -86,9 +86,19 @@ class Channel::WebWidget < ApplicationRecord
           g.onerror=function(){
             g.remove();
             if (++attempts < 3) return setTimeout(load, 750 * attempts);
+            try {
+              var url=BASE_URL+'/api/v1/widget/metrics';
+              var body=new URLSearchParams({website_token:'#{website_token}',event:'sdk_load_failed'});
+              if (!navigator.sendBeacon || !navigator.sendBeacon(url,body)) {
+                fetch(url,{method:'POST',body:body,keepalive:true,credentials:'omit'}).catch(function(){});
+              }
+            } catch(e) {}
             window.dispatchEvent(new CustomEvent('chatwoot:error',{detail:{type:'sdk_load_failed'}}));
           };
-          g.onload=start;
+          g.onload=function(){
+            if (!window.chatwootSDK || typeof window.chatwootSDK.run !== 'function') return g.onerror();
+            start();
+          };
           s.parentNode.insertBefore(g,s);
         }
         load();

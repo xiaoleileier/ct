@@ -1,4 +1,5 @@
 <script>
+import CaptainFeedback from './CaptainFeedback.vue';
 import UserMessage from 'widget/components/UserMessage.vue';
 import AgentMessageBubble from 'widget/components/AgentMessageBubble.vue';
 import MessageReplyButton from 'widget/components/MessageReplyButton.vue';
@@ -18,6 +19,7 @@ import { emitter } from 'shared/helpers/mitt';
 export default {
   name: 'AgentMessage',
   components: {
+    CaptainFeedback,
     AgentMessageBubble,
     ImageBubble,
     VideoBubble,
@@ -238,6 +240,14 @@ export default {
             />
           </div>
         </div>
+        <CaptainFeedback
+          v-if="
+            messageContentAttributes?.captain_answer &&
+            !messageContentAttributes.deleted
+          "
+          :key="message.id"
+          :message="message"
+        />
         <p
           v-if="message.showAvatar || hasRecordedResponse"
           v-dompurify-html="agentName"

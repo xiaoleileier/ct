@@ -17,7 +17,8 @@ class Captain::Assistant::AgentRunnerService
     @callbacks = callbacks
   end
 
-  def generate_response(message_history: [])
+  def generate_response(message_history: [], customer_profile: nil)
+    @customer_profile = customer_profile
     message_to_process = extract_last_user_message(message_history)
     history = message_history.last&.dig(:role) == 'user' ? message_history[0...-1] : message_history
     context = build_context(history)
@@ -25,14 +26,13 @@ class Captain::Assistant::AgentRunnerService
     Llm::OpenAiFailover.with_provider(default_model: OpenAiConstants::DEFAULT_MODEL) do |provider|
       apply_agents_config(provider)
       agents = build_and_wire_agents(model: provider[:model])
-      runner = Agents::Runner.with_agents(*agents)
-      runner = add_callbacks_to_runner(runner) if @callbacks.any?
-      result = runner.run(message_to_process, context: context, max_turns: 12)
+      result = run_agents(agents, message_to_process, context)
       raise StandardError, result.error.to_s if result.respond_to?(:error) && result.error.present?
 
       if @conversation && result.respond_to?(:usage) && result.usage.respond_to?(:total_tokens)
         usage = result.usage
-        Widget::SupportMetrics.usage(@conversation.inbox_id, provider[:model], usage.try(:input_tokens), usage.try(:output_tokens), usage.total_tokens)
+        Widget::SupportMetrics.usage(@conversation.inbox_id, provider[:model], usage.try(:input_tokens),
+                                     usage.try(:output_tokens), usage.total_tokens)
       end
       next { 'response' => 'conversation_handoff' } if result.context&.dig(:state, :handoff_requested)
 
@@ -49,6 +49,15 @@ class Captain::Assistant::AgentRunnerService
   end
 
   private
+
+  def run_agents(agents, input, context)
+    stream = @callbacks[:reply_stream]
+    return Captain::Assistant::StreamingRunner.new(stream).execute(agents, input, context) if stream
+
+    runner = Agents::Runner.with_agents(*agents)
+    runner = add_callbacks_to_runner(runner) if @callbacks.any?
+    runner.run(input, context: context, max_turns: 12)
+  end
 
   def apply_agents_config(provider)
     Agents.configure do |config|
@@ -151,7 +160,7 @@ class Captain::Assistant::AgentRunnerService
       state[:conversation] = @conversation.attributes.symbolize_keys.slice(*CONVERSATION_STATE_ATTRIBUTES)
       if @conversation.contact
         state[:contact] = @conversation.contact.attributes.symbolize_keys.slice(*CONTACT_STATE_ATTRIBUTES)
-        state[:customer_profile] = Captain::Conversation::ReplyPolicy.new(@conversation).profile
+        state[:customer_profile] = @customer_profile || Captain::Conversation::ReplyPolicy.new(@conversation).profile
       end
     end
 

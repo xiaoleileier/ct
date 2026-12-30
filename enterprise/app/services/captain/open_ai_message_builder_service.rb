@@ -15,7 +15,7 @@ class Captain::OpenAiMessageBuilderService
   private
 
   def text_part(text)
-    { type: 'text', text: text }
+    { type: 'text', text: Captain::Redaction.clean(text) }
   end
 
   def image_part(image_url)
@@ -24,9 +24,9 @@ class Captain::OpenAiMessageBuilderService
 
   def attachment_parts(attachments)
     image_attachments = attachments.where(file_type: :image)
-    image_content = image_parts(image_attachments)
+    image_content = ENV['CAPTAIN_ALLOW_IMAGES'] == 'false' ? [] : image_parts(image_attachments)
 
-    transcription = extract_audio_transcriptions(attachments)
+    transcription = extract_audio_transcriptions(attachments) unless ENV['CAPTAIN_ALLOW_AUDIO'] == 'false'
     transcription_part = text_part(transcription) if transcription.present?
 
     attachment_part = text_part('User has shared an attachment') if attachments.where.not(file_type: %i[image audio]).exists?

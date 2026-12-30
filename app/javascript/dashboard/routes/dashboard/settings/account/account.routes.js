@@ -12,6 +12,13 @@ export default {
       component: SettingsWrapper,
       children: [
         {
+          path: 'support-report',
+          name: 'support_report',
+          component: () => import('./components/SupportReport.vue'),
+          props: true,
+          meta: { permissions: ['administrator'] },
+        },
+        {
           path: '',
           name: 'general_settings_index',
           component: Index,

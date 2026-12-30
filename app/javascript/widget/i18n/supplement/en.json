@@ -1,5 +1,7 @@
 {
   "zh_CN": {
+    "QUICK_QUESTIONS": { "TITLE": "猜你想问：", "DISMISS": "收起" },
+    "CAPTAIN_VOTE": { "yes": "已解决", "no": "未解决", "THANKS": "感谢反馈", "RETRY": "请重试" },
     "ACCESSIBILITY": {
       "TYPING": "客服正在输入",
       "SELECT_COUNTRY": "选择国家或地区",

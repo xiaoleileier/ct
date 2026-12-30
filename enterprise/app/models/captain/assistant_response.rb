@@ -28,6 +28,7 @@ class Captain::AssistantResponse < ApplicationRecord
   belongs_to :assistant, class_name: 'Captain::Assistant'
   belongs_to :account
   belongs_to :documentable, polymorphic: true, optional: true
+  enum :status, { pending: 0, approved: 1 }
   has_neighbors :embedding, normalize: true
 
   validates :question, presence: true

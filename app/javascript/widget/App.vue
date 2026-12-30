@@ -139,7 +139,7 @@ export default {
     ]),
     ...mapActions('agent', ['fetchAvailableAgents']),
     scrollConversationToBottom() {
-      const container = this.$el.querySelector('.conversation-wrap');
+      const container = this.$el.querySelector('.conversation--container');
       if (container) container.scrollTop = container.scrollHeight;
     },
     setBubbleLabel() {

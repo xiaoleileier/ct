@@ -13,7 +13,8 @@ class Llm::FailoverClient
     Llm::OpenAiFailover.with_provider(api_key: @api_key, default_model: @default_model) do |provider|
       params = parameters.dup
       params[:model] = provider[:model] if provider[:role] == :backup || params[:model].blank?
-      build_client(provider).chat(parameters: params)
+      client = build_client(provider)
+      block_given? ? yield(client, params) : client.chat(parameters: params)
     end
   end
 

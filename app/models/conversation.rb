@@ -279,9 +279,16 @@ class Conversation < ApplicationRecord
       condition.call && dispatcher_dispatch(event, status_change)
     end
 
-    if saved_change_to_status?
-      ::Telegram::ForumRelayService.handle_conversation_status_change(self) rescue nil
+    sync_telegram_card
+  end
+
+  def sync_telegram_card
+    if additional_attributes&.dig('telegram_card_message_id') && (saved_change_to_assignee_id? || saved_change_to_status?)
+      Telegram::RefreshProfileJob.perform_later(id)
     end
+    ::Telegram::ForumRelayService.handle_conversation_status_change(self) if saved_change_to_status?
+  rescue StandardError => e
+    Rails.logger.warn("Telegram status sync failed: #{e.class}")
   end
 
   def dispatcher_dispatch(event_name, changed_attributes = nil)

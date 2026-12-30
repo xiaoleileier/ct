@@ -141,35 +141,35 @@ export default {
     />
     <div
       v-if="hotQuestions.length && showHotQuestions"
-      class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200/60 dark:border-slate-800"
+      class="grid grid-cols-[1fr_auto] items-center gap-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200/60 dark:border-slate-800"
     >
       <span
         class="text-[11px] font-medium text-slate-400 dark:text-slate-500 flex items-center gap-1 whitespace-nowrap flex-shrink-0"
       >
         <span class="i-lucide-sparkles size-3 text-amber-500" />
-        {{ isChinese ? '猜你想问:' : 'Quick Questions:' }}
+        {{ $t('QUICK_QUESTIONS.TITLE') }}
       </span>
+      <button
+        type="button"
+        class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 ml-1 flex-shrink-0 cursor-pointer"
+        :title="$t('QUICK_QUESTIONS.DISMISS')"
+        @click="showHotQuestions = false"
+      >
+        <span class="i-lucide-x size-3.5" />
+      </button>
       <div
-        class="flex items-center gap-1.5 overflow-x-auto flex-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        class="col-span-2 grid grid-cols-2 gap-1.5 max-h-28 overflow-y-auto py-0.5"
       >
         <button
           v-for="(q, idx) in hotQuestions"
           :key="idx"
           type="button"
-          class="whitespace-nowrap px-2.5 py-1 text-xs rounded-full bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-2xs transition-all active:scale-95 flex-shrink-0 cursor-pointer"
+          class="min-w-0 whitespace-normal [overflow-wrap:anywhere] px-2 py-1 text-xs rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-2xs transition-all active:scale-95 cursor-pointer"
           @click="handleSendMessage(q)"
         >
           {{ q }}
         </button>
       </div>
-      <button
-        type="button"
-        class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 ml-1 flex-shrink-0 cursor-pointer"
-        :title="isChinese ? '收起' : 'Dismiss'"
-        @click="showHotQuestions = false"
-      >
-        <span class="i-lucide-x size-3.5" />
-      </button>
     </div>
     <ChatInputWrap
       class="shadow-sm"

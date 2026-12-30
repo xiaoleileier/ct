@@ -1,0 +1,119 @@
+---
+zh_CN:
+  inbox:
+    reauthorization:
+      success: 渠道重新授权成功
+      not_required: 此收件箱无需重新授权
+      invalid_channel: 此渠道类型不支持重新授权
+  auth:
+    saml:
+      authentication_failed: 身份验证失败，请检查凭据后重试。
+  messages:
+    reset_password_saml_user: 此账户使用 SAML 认证，无法重置密码，请联系管理员。
+    login_saml_user: 此账户使用 SAML 认证，请通过所在组织的 SAML 身份提供商登录。
+    saml_not_available: 当前系统不支持 SAML 认证。
+  errors:
+    assignment_policy:
+      not_found: 未找到分配策略
+    saml:
+      feature_not_enabled: 此账户未启用 SAML 功能
+    companies:
+      domain:
+        invalid: 必须是有效的域名
+    whatsapp:
+      token_exchange_failed: 使用授权码换取访问令牌失败，请重试。
+      invalid_token_permissions: 访问令牌缺少 WhatsApp 所需权限。
+      phone_info_fetch_failed: 获取电话号码信息失败，请重试。
+      reauthorization:
+        generic: WhatsApp 重新授权失败，请重试。
+        not_supported: 此类型的 WhatsApp 渠道不支持重新授权。
+    mfa:
+      not_enabled: 尚未启用多因素认证
+      invalid_code: 验证码无效
+      invalid_backup_code: 备用码无效
+      invalid_token: 多因素认证令牌无效或已过期
+      invalid_credentials: 凭据或验证码无效
+      feature_unavailable: 多因素认证不可用，请配置加密密钥。
+    messages:
+      not_saved:
+        one: 有 1 个错误导致无法保存%{resource}：
+  profile:
+    mfa:
+      enabled: 已启用多因素认证
+      disabled: 已停用多因素认证
+    account_saml_settings:
+      invalid_certificate: 必须是 PEM 格式的有效 X.509 证书
+  reports:
+    label_csv:
+      avg_reply_time: 平均回复时间
+  conversations:
+    captain:
+      reply_unavailable: 暂时无法获取回复，请稍后重试。
+    messages:
+      whatsapp:
+        list_button_label: 请选择一项
+    activity:
+      agent_bot:
+        error_moved_to_open: 客服机器人发生错误，系统已将对话标记为处理中。
+      linear:
+        issue_created: "%{user_name} 创建了 Linear 问题 %{issue_id}"
+        issue_linked: "%{user_name} 关联了 Linear 问题 %{issue_id}"
+        issue_unlinked: "%{user_name} 取消关联了 Linear 问题 %{issue_id}"
+      csat:
+        not_sent_due_to_messaging_window: 受消息发送限制，未发送满意度调查
+      auto_resolve:
+        not_sent_due_to_messaging_window: 受消息发送限制，未发送自动解决通知
+  integration_apps:
+    webhooks:
+      name: 网络回调
+    notion:
+      short_description: 将数据库、文档和页面直接接入 Captain。
+      description: 连接 Notion 工作区，让 Captain 根据数据库、文档和页面内容生成更贴合问题的回复。
+    shopify:
+      description: 连接 Shopify 商店，在对话中直接查看订单详情、客户信息和商品数据，帮助客服更快、更准确地回复。
+  captain:
+    documents:
+      limit_exceeded: 已超过文档数量上限
+      pdf_format_error: 必须是 PDF 文件
+      pdf_size_error: 必须小于 10 MB
+      pdf_upload_failed: 上传 PDF 到 OpenAI 失败
+      pdf_upload_success: PDF 上传成功，文件 ID：%{file_id}
+      pdf_processing_failed: 处理 PDF 文档 %{document_id} 失败：%{error}
+      pdf_processing_success: 已处理 PDF 文档 %{document_id}
+      faq_generation_complete: 常见问题生成完毕，共创建 %{count} 条
+      using_paginated_faq: 正在为文档 %{document_id} 分页生成常见问题
+      using_standard_faq: 正在为文档 %{document_id} 按标准方式生成常见问题
+      response_creation_error: 创建回复文档出错：%{error}
+      missing_openai_file_id: 分页处理要求文档包含 openai_file_id
+      openai_api_error: OpenAI 接口错误：%{error}
+      starting_paginated_faq: 开始分页生成常见问题（每批 %{pages_per_chunk} 页）
+      stopping_faq_generation: 已停止处理。原因：%{reason}
+      paginated_faq_complete: 分页生成完毕，共 %{total_faqs} 条常见问题，已处理 %{pages_processed}
+        页
+      processing_pages: 正在处理第 %{start} 至 %{end} 页（第 %{iteration} 轮）
+      chunk_generated: 本批生成 %{chunk_faqs} 条常见问题，累计 %{total_faqs} 条
+      page_processing_error: 处理第 %{start} 至 %{end} 页出错：%{error}
+    custom_tool:
+      slug_generation_failed: 已尝试 5 次，仍无法生成唯一网址别名
+  public_portal:
+    header:
+      visit_website: 访问网站
+  time_units:
+    days:
+      one: "%{count} 天"
+    hours:
+      one: "%{count} 小时"
+    minutes:
+      one: "%{count} 分钟"
+    seconds:
+      one: "%{count} 秒"
+  agent_capacity_policy:
+    inbox_already_assigned: 收件箱已分配给此策略
+  portals:
+    send_instructions:
+      invalid_email_format: 邮箱格式无效
+      custom_domain_not_configured: 尚未配置自定义域名
+      instructions_sent_successfully: 已发送说明
+      subject: 完成 %{custom_domain} 的设置
+    ssl_status:
+      custom_domain_not_configured: 尚未配置自定义域名

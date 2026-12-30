@@ -1,4 +1,6 @@
 {
+  "QUICK_QUESTIONS": { "TITLE": "Quick Questions:", "DISMISS": "Dismiss" },
+  "CAPTAIN_VOTE": { "yes": "Solved", "no": "Not solved", "THANKS": "Thanks for your feedback", "RETRY": "Please retry" },
   "ACCESSIBILITY": {
     "TYPING": "Agent is typing a message",
     "SELECT_COUNTRY": "Select country or region",

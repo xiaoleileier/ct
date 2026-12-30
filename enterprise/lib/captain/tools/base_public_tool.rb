@@ -6,6 +6,12 @@ class Captain::Tools::BasePublicTool < Agents::Tool
     super()
   end
 
+  def execute(...)
+    usage = Current.captain_usage
+    usage[:tool_started] = true if usage && !is_a?(Captain::Tools::FaqLookupTool)
+    super
+  end
+
   def active?
     # Public tools are always active
     true

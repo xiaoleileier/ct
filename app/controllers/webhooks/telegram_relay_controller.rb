@@ -97,80 +97,132 @@ class Webhooks::TelegramRelayController < ApplicationController
     cq_id = cq[:id]
     data = cq[:data].to_s
     msg = cq[:message]
-    chat_id = msg.dig(:chat, :id)
-    msg_id = msg[:message_id]
-    thread_id = msg[:message_thread_id]
-
-    action, conv_id = data.split(':', 2)
-    conversation = topic_conversation(chat_id, thread_id)
+    action, conv_id, param, nonce = data.split(':', 4)
+    conversation = topic_conversation(msg.dig(:chat, :id), msg[:message_thread_id])
     return unless conversation && conv_id == conversation.id.to_s
-    return unless conversation.additional_attributes['telegram_card_message_id'].to_s == msg_id.to_s
+    return unless msg[:message_id].present? && conversation.additional_attributes['telegram_card_message_id'].to_s == msg[:message_id].to_s
 
     account = conversation.account
+    @relay_agent = relay_agent(conversation, cq[:from])
+    return answer_callback(cq_id, '未授权', account: account) unless @relay_agent
 
-    agent = relay_agent(conversation, cq[:from])
-    return answer_callback(cq_id, '未授权', account: account) unless agent
-
-    case action
-    when 'takeover'
-      conversation.update!(status: :open, assignee: agent)
-      answer_callback(cq_id, '已切换到人工接待', account: account)
-    when 'resume'
-      return answer_callback(cq_id, '当前无法开启 AI', account: account) unless conversation.open? && conversation.inbox.try(:captain_active?)
-
-      conversation.update!(status: :pending, assignee: nil)
-      answer_callback(cq_id, 'AI 将从下一条访客消息开始接待', account: account)
-    when 'history'
-      link = conversation.contact_inbox
-      return answer_callback(cq_id, '该访客未验证', account: account) unless link&.hmac_verified?
-
-      rows = link.conversations.where(contact_id: conversation.contact_id, inbox_id: conversation.inbox_id)
-                 .where('id < ?', conversation.id).reorder(id: :desc).limit(5).pluck(:display_id, :status)
-      text = rows.map { |id, status| "##{id} · #{status}" }.join("\n")
-      answer_callback(cq_id, text.presence || '暂无历史会话', account: account, alert: true)
-    when 'info'
-      service = Telegram::ForumRelayService.new(conversation: conversation)
-      new_text = service.build_profile_card_text(force: true)
-      buttons = service.build_profile_card_buttons
-
-      HTTParty.post(Telegram::ForumRelayService.api_url('editMessageText', account), body: {
-        chat_id: chat_id,
-        message_id: msg_id,
-        text: new_text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: buttons.to_json
-      }) rescue nil
-
-      answer_callback(cq_id, '已请求刷新，请核对同步时间', account: account)
-    when 'resolve'
-      conversation.resolved! unless conversation.resolved?
-      Telegram::ForumRelayService.handle_conversation_status_change(conversation)
-      answer_callback(cq_id, '✅ 会话已标记解决，话题已关闭。', account: account)
-    when 'lead'
-      conversation.add_labels(['已留资'])
-      Telegram::ForumRelayService.update_topic_title(conversation)
-      answer_callback(cq_id, '🏷️ 已成功为会话添加【已留资】标签！', account: account)
-    when 'block'
-      conversation.add_labels(['已拉黑'])
-      conversation.mute!
-      Telegram::ForumRelayService.handle_conversation_status_change(conversation)
-      answer_callback(cq_id, '🚫 该访客已拉黑屏蔽，会话已静音并解决！', account: account, alert: true)
-    else
-      answer_callback(cq_id, '未知指令', account: account)
-    end
+    @card = Telegram::ForumRelayService.new(conversation: conversation)
+    @menu = Telegram::ProfileMenu.new(conversation)
+    result = profile_action(conversation, action, param, nonce, cq)
+    answer_callback(cq_id, result.to_s.truncate(195), account: account, alert: !result.to_s.empty?)
   rescue StandardError => e
     Rails.logger.error "Callback query error: #{e.class.name}\n#{e.backtrace.first(3).join("\n")}"
     answer_callback(cq[:id], '操作失败', account: account, alert: true) if account
   end
 
+  def profile_action(chat, action, param, nonce, cq)
+    case action
+    when 'main', 'cancel', 'info'
+      @menu.cancel
+      @card.edit_card(force: action == 'info') ? '' : '资料刷新失败，请使用 /info'
+    when 'more'
+      show_menu(@menu.more)
+    when 'agents', 'replies'
+      show_menu(@menu.choices(action, param.to_i.clamp(0, 1000)))
+    when 'order', 'diagnose'
+      detail = @menu.summary(action)
+      detail.present? ? "站点上报，仅供参考\n#{detail}" : '暂无信息'
+    when 'history'
+      return '该访客未验证' unless chat.contact_inbox.hmac_verified?
+
+      rows = Telegram::ProfileCard.history(chat).limit(5).pluck(:display_id, :status)
+      rows.map { |id, status| "##{id} · #{Telegram::ProfileCard::STATUS.fetch(status, status)}" }.join("\n").presence || '暂无历史会话'
+    when 'block', 'confirm_block'
+      handle_block(chat, action, param)
+    when 'preview', 'send'
+      handle_canned(chat, action, param, nonce, cq)
+    else
+      chat.with_lock do
+        next '资料卡已更新' unless chat.additional_attributes['telegram_card_message_id'].to_s == cq.dig(:message, :message_id).to_s
+        if chat.assignee_id && chat.assignee_id != @relay_agent.id && %w[takeover resume].include?(action)
+          next '会话已由其他客服接待，请使用转接客服'
+        end
+
+        update_reception(chat, action, param)
+      end
+    end
+  end
+
+  def show_menu(buttons)
+    return '暂无可选项' unless buttons
+
+    @card.edit_card(buttons: buttons) ? '' : '菜单更新失败，请使用 /info'
+  end
+
+  def handle_block(chat, action, nonce)
+    return '该访客已被屏蔽' if chat.contact.blocked?
+    return show_menu(@menu.confirmation(@relay_agent)) if action == 'block'
+
+    chat.with_lock do
+      next '确认已失效，请重新操作' unless Telegram::ProfileMenu.new(chat).consume(@relay_agent, nonce)
+
+      chat.add_labels(['已拉黑'])
+      chat.mute!
+      raise ActiveRecord::RecordInvalid.new(chat.contact) unless chat.contact.reload.blocked?
+
+      Telegram::RefreshProfileJob.perform_later(chat.id) unless chat.saved_change_to_status?
+      '已屏蔽访客并关闭会话'
+    end
+  end
+
+  def handle_canned(chat, action, param, nonce, cq)
+    reply = chat.account.canned_responses.find_by(id: param)
+    return '话术不存在' unless reply&.content.present?
+    return '内容过长，请在后台确认发送' if reply.content.length > 1500
+
+    if action == 'preview'
+      buttons = @menu.confirmation(@relay_agent, reply)
+      return @card.edit_card(buttons: buttons, preview: reply.content) ? '' : '预览失败，请重试'
+    end
+    result = process_telegram_reply(chat, { from: cq[:from], message_thread_id: cq.dig(:message, :message_thread_id),
+                                            message_id: "quick_#{cq[:id]}", text: reply.content }) do
+      Telegram::ProfileMenu.new(chat).consume(@relay_agent, nonce, reply)
+    end
+    return '仅原操作人可确认，或预览已过期' if result == :expired
+
+    @card.edit_card
+    result == true ? '已发送' : '未发送，请检查会话状态'
+  end
+
+  def update_reception(chat, action, param)
+    return '该访客已被屏蔽' if chat.contact.blocked?
+
+    case action
+    when 'reopen'
+      chat.open! if chat.resolved?
+    when 'resolve'
+      chat.resolved! unless chat.resolved?
+    when 'takeover'
+      chat.update!(status: :open, assignee: @relay_agent)
+    when 'resume'
+      return '当前无法开启 AI' unless chat.open? && chat.inbox.try(:captain_active?)
+
+      chat.update!(status: :pending, assignee: nil)
+    when 'assign'
+      agent = chat.inbox.members.find_by(id: param)
+      return '客服已不属于该收件箱' unless agent
+
+      chat.update!(status: :open, assignee: agent)
+    else
+      return '菜单已更新，请使用 /info'
+    end
+    ''
+  end
+
+  private :profile_action, :show_menu, :handle_block, :handle_canned, :update_reception
+
   def answer_callback(cq_id, text, account:, alert: false)
     url = Telegram::ForumRelayService.api_url('answerCallbackQuery', account)
     HTTParty.post(url, body: {
       callback_query_id: cq_id,
-      text: text,
+      text: text.presence,
       show_alert: alert
-    })
+    }.compact, timeout: 5)
   rescue StandardError => e
     Rails.logger.warn "Failed to answer callback query: #{e.class.name}"
   end
@@ -211,23 +263,23 @@ class Webhooks::TelegramRelayController < ApplicationController
     case cmd
     when 'resolve', 'close', '解决'
       conversation.resolved! unless conversation.resolved?
-      Telegram::ForumRelayService.handle_conversation_status_change(conversation)
       true
     when 'reopen', 'open', '重开'
-      conversation.open! unless conversation.open?
-      Telegram::ForumRelayService.handle_conversation_status_change(conversation)
+      conversation.open! unless conversation.open? || conversation.contact.blocked?
       true
     when 'info', 'user', 'profile', '用户信息'
-      Telegram::ForumRelayService.new(conversation: conversation).send_initial_profile_card(thread_id)
+      card = Telegram::ForumRelayService.new(conversation: conversation)
+      card.send_initial_profile_card(thread_id) unless card.edit_card(force: true)
       true
     when 'assign', '转接', '分配'
-      handle_assign_command(conversation, thread_id, cmd_args)
+      handle_assign_command(conversation, thread_id, cmd_args) unless conversation.contact.blocked?
       true
     when 'block', 'mute', '拉黑', '屏蔽'
-      conversation.add_labels(['已拉黑'])
-      conversation.mute!
-      Telegram::ForumRelayService.handle_conversation_status_change(conversation)
-      send_bot_topic_message(conversation, thread_id, "🚫 <b>该访客已成功拉黑屏蔽</b>\n会话已静音并标记解决，访客已被加入黑名单。")
+      service = Telegram::ForumRelayService.new(conversation: conversation)
+      service.send_initial_profile_card(thread_id) unless conversation.additional_attributes['telegram_card_message_id']
+      buttons = Telegram::ProfileMenu.new(conversation).confirmation(@relay_agent)
+      note = service.edit_card(buttons: buttons) ? '请在资料卡上确认屏蔽，60 秒内有效。' : '未屏蔽，请用 /info 刷新资料卡。'
+      send_bot_topic_message(conversation, thread_id, note)
       true
     when 'bind', '绑定'
       true
@@ -275,12 +327,12 @@ class Webhooks::TelegramRelayController < ApplicationController
         💡 <b>Telegram 客服操作指令与快捷键指南</b>
 
         • <b>直接回复</b>: 发送文字/图片/动图/语音/文件，直接同步回复客户
-        • <b>内联按钮</b>: 话题顶部卡片自带 <code>[刷新数据]</code> <code>[解决]</code> <code>[已留资]</code> <code>[拉黑]</code>
+        • <b>内联按钮</b>: 话题顶部卡片自带 <code>[刷新资料]</code> <code>[解决并关闭]</code> <code>[更多操作]</code>
         • <code>/resolve</code>: 解决并关闭当前会话
         • <code>/reopen</code>: 重新打开已关闭会话
         • <code>/info</code>: 重新调出客户画像与订阅详情卡片
         • <code>/assign &lt;客服&gt;</code>: 将会话转接给指定客服 (如 <code>/assign 张三</code>)
-        • <code>/block</code>: 一键拉黑恶意访客并关闭会话
+        • <code>/block</code>: 在资料卡二次确认后屏蔽访客并关闭会话
         • <code>/del</code>: 撤回消息 (回复某条消息并发送 <code>/del</code>)
         • <code>/canned</code>: 查看所有快捷预设话术列表
         • <code>/&lt;快捷码&gt;</code>: 直接发送预设话术给客户 (如 <code>/clash</code>)
@@ -303,7 +355,7 @@ class Webhooks::TelegramRelayController < ApplicationController
     users = conversation.inbox.members.to_a
 
     if cmd_args.blank?
-      lines = users.map { |u| "• <code>/assign #{u.email}</code> (#{u.name})" }
+      lines = users.map { |u| "• <code>/assign #{CGI.escapeHTML(u.email)}</code> (#{CGI.escapeHTML(u.name)})" }
       send_bot_topic_message(conversation, thread_id, "👥 <b>可用客服列表</b>:\n\n#{lines.join("\n")}\n\n💡 <i>提示: 发送 <code>/assign &lt;邮箱或名字&gt;</code> 即可转接。</i>")
       return
     end
@@ -571,6 +623,7 @@ class Webhooks::TelegramRelayController < ApplicationController
 
     raw_content = text.presence || default_content
     final_content = raw_content.presence
+    return if final_content.blank? || conversation.contact.blocked?
 
     message = conversation.messages.build(
       account: conversation.account,
@@ -599,7 +652,8 @@ class Webhooks::TelegramRelayController < ApplicationController
     end
 
     result = conversation.with_lock do
-      next if conversation.messages.exists?(source_id: message.source_id)
+      next if conversation.contact.blocked? || conversation.messages.exists?(source_id: message.source_id)
+      next :expired if block_given? && !yield
 
       if conversation.assignee_id && conversation.assignee_id != agent.id
         next :conflict
@@ -608,7 +662,8 @@ class Webhooks::TelegramRelayController < ApplicationController
       conversation.update!(status: :open, assignee: agent) unless conversation.open? && conversation.assignee_id == agent.id
       message.save!
     end
-    send_bot_topic_message(conversation, msg[:message_thread_id], '其他客服正在接待，请先接管。') if result == :conflict
+    send_bot_topic_message(conversation, msg[:message_thread_id], '其他客服正在接待，请先通过更多操作转接。') if result == :conflict
+    result
   end
 
   def attach_photo(message, photo_array)

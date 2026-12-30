@@ -15,6 +15,7 @@ class ActionCableConnector extends BaseActionCableConnector {
     super(app, pubsubToken);
     this.isAValidEvent = () => !this.disposed && !this.app.identifying;
     this.events = {
+      'captain.preview': this.onCaptainPreview,
       'message.created': this.onMessageCreated,
       'message.updated': this.onMessageUpdated,
       'conversation.typing_on': this.onTypingOn,
@@ -41,13 +42,25 @@ class ActionCableConnector extends BaseActionCableConnector {
     return this.activeConversationId && id !== this.activeConversationId;
   }
 
+  onCaptainPreview = data => {
+    if (data.id === this.activeConversationId)
+      emitter.emit('captain.preview', data);
+  };
+
   onDisconnected = () => {
+    emitter.emit('captain.preview', null);
     IFrameHelper.sendMessage({ event: 'diagnostic', name: 'disconnected' });
     this.setLastMessageId();
   };
 
   onWidgetSettings = settings => {
+    const previous = window.chatwootWebChannel.widgetProfileFields;
     Object.assign(window.chatwootWebChannel, settings);
+    if (
+      JSON.stringify(previous) !== JSON.stringify(settings.widgetProfileFields)
+    ) {
+      this.app.$store.dispatch('contacts/reloadProfile');
+    }
     const { widgetColor } = settings;
     this.app.$store.dispatch('appConfig/setWidgetColor', widgetColor);
     IFrameHelper.sendMessage({ event: 'widgetColorChanged', widgetColor });

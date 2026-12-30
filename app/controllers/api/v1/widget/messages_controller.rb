@@ -27,6 +27,8 @@ class Api::V1::Widget::MessagesController < Api::V1::Widget::BaseController
   end
 
   def update
+    return record_feedback if params.key?(:captain_feedback)
+
     if @message.content_type == 'input_email'
       @message.update!(submitted_email: contact_email)
       ContactIdentifyAction.new(
@@ -42,6 +44,20 @@ class Api::V1::Widget::MessagesController < Api::V1::Widget::BaseController
   end
 
   private
+
+  def record_feedback
+    vote = params.permit(:captain_feedback)[:captain_feedback]
+    return head :bad_request unless %w[yes no].include?(vote)
+
+    @message.with_lock do
+      attrs = @message.content_attributes
+      next head :not_found unless @message.sender_type == 'Captain::Assistant' && @message.outgoing? && !@message.private?
+      next head :not_found unless attrs['captain_answer'] && !attrs['deleted']
+
+      @message.update!(content_attributes: attrs.merge('captain_feedback' => vote)) unless attrs['captain_feedback']
+    end
+    head :no_content unless performed?
+  end
 
   def build_attachment
     return if params[:message][:attachments].blank?

@@ -112,6 +112,22 @@ module Llm::OpenAiFailover
     Rails.logger.warn "[Captain Failover] Redis delete failed: #{e.message}"
   end
 
+  def attempt(provider, has_fallback)
+    usage = Current.captain_usage
+    return yield unless usage&.dig(:deadline)
+
+    usage[:in_attempt] = true
+    Widget::SupportMetrics.visitor_event('ai_requests')
+    Widget::SupportMetrics.visitor_event('ai_fallback') if provider[:role] == :backup
+    remaining = usage[:deadline] - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    raise Timeout::Error if remaining <= 0
+
+    result = has_fallback && !usage[:tool_started] ? Timeout.timeout(remaining * 0.6) { yield } : yield
+    usage[:in_attempt] = false
+    Widget::SupportMetrics.visitor_event('ai_success') unless error_response?(result)
+    result
+  end
+
   def with_provider(api_key: nil, default_model: OpenAiConstants::DEFAULT_MODEL)
     providers = ordered_providers(api_key: api_key, default_model: default_model)
     raise StandardError, 'CAPTAIN_OPEN_AI_API_KEY is not configured' if providers.empty?
@@ -121,10 +137,12 @@ module Llm::OpenAiFailover
 
     providers.each_with_index do |provider, idx|
       has_fallback = idx < providers.size - 1
-      result = yield(provider)
+      result = attempt(provider, has_fallback) { yield(provider) }
 
       if error_response?(result)
-        handle_provider_failure(provider, result['error'], has_fallback: has_fallback)
+        return result if Current.captain_usage&.dig(:tool_started)
+
+        handle_provider_failure(provider, 'API error', has_fallback: has_fallback)
         last_error_response = result
         next if has_fallback
 
@@ -134,7 +152,9 @@ module Llm::OpenAiFailover
       handle_provider_success(provider)
       return result
     rescue StandardError => e
-      handle_provider_failure(provider, e.message, has_fallback: has_fallback)
+      raise if Current.captain_usage&.dig(:tool_started)
+
+      handle_provider_failure(provider, e.class.name, has_fallback: has_fallback)
       last_error = e
       raise unless has_fallback
     end

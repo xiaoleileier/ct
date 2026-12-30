@@ -1,4 +1,5 @@
 <script>
+import { emitter } from 'shared/helpers/mitt';
 import FluentIcon from 'shared/components/FluentIcon/Index.vue';
 
 export default {
@@ -34,8 +35,10 @@ export default {
   methods: {
     navigateTo(id) {
       const elementId = `cwmsg-${id}`;
+      emitter.emit('conversation.jump', id);
       this.$nextTick(() => {
         const el = document.getElementById(elementId);
+        if (!el) return;
         el.scrollIntoView();
         el.classList.add('bg-n-slate-3', 'dark:bg-n-solid-3');
         this.timeOutID = setTimeout(() => {

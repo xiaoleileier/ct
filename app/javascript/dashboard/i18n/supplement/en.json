@@ -85,6 +85,148 @@
           "TITLE": "允许嵌入的域名",
           "SUBTITLE": "多个域名请用英文逗号分隔，支持通配符。留空表示允许所有域名。",
           "PLACEHOLDER": "例如：*.chatwoot.dev, chatwoot.com"
+        },
+        "WHATSAPP_CONNECT_SUBHEADER": "升级到 WhatsApp 嵌入式注册，简化管理。",
+        "WHATSAPP_CONNECT_DESCRIPTION": "将此收件箱连接到 WhatsApp 商业账户，以获得更多功能并简化管理。",
+        "WHATSAPP_CONNECT_SUCCESS": "已连接 WhatsApp 商业账户！",
+        "WHATSAPP_CONNECT_ERROR": "连接 WhatsApp 商业账户失败，请重试。",
+        "WHATSAPP_RECONFIGURE_SUCCESS": "已重新配置 WhatsApp 商业账户！",
+        "WHATSAPP_RECONFIGURE_ERROR": "重新配置 WhatsApp 商业账户失败，请重试。",
+        "WHATSAPP_CONFIG_ID_MISSING": "尚未设置 WhatsApp 配置 ID，请联系管理员。",
+        "WHATSAPP_LOGIN_CANCELLED": "已取消 WhatsApp 登录，请重试。",
+        "WHATSAPP_TEMPLATES_SYNC_TITLE": "同步模板",
+        "WHATSAPP_TEMPLATES_SYNC_SUBHEADER": "从 WhatsApp 手动同步消息模板，更新可用模板列表。",
+        "WHATSAPP_TEMPLATES_SYNC_SUCCESS": "已开始同步模板，更新可能需要几分钟。"
+      },
+      "WHATSAPP_REGISTRATION_INCOMPLETE": "WhatsApp 商业账户尚未完成注册。请先在 Meta 商务管理平台检查显示名称状态，再重新连接。",
+      "COMPLETE_REGISTRATION": "完成注册",
+      "ADD": {
+        "WHATSAPP": {
+          "SELECT_PROVIDER": {
+            "DESCRIPTION": "请选择 WhatsApp 服务商。可直接通过 Meta 连接，无需手动配置；也可使用账户凭据通过 Twilio 连接。"
+          },
+          "EMBEDDED_SIGNUP": {
+            "TITLE": "通过 Meta 快速设置",
+            "DESC": "通过 WhatsApp 嵌入式注册快速连接新号码。你将跳转到 Meta 登录 WhatsApp 商业账户，建议使用管理员账户。",
+            "BENEFITS": {
+              "TITLE": "嵌入式注册的优势：",
+              "EASY_SETUP": "无需手动配置",
+              "SECURE_AUTH": "使用 OAuth 安全认证",
+              "AUTO_CONFIG": "自动配置回调地址和电话号码"
+            },
+            "LEARN_MORE": {
+              "TEXT": "有关集成注册、定价和限制，请访问{link}。",
+              "LINK_TEXT": "此链接"
+            },
+            "SUBMIT_BUTTON": "连接 WhatsApp 商业账户",
+            "AUTH_PROCESSING": "正在通过 Meta 验证身份",
+            "WAITING_FOR_BUSINESS_INFO": "请在 Meta 窗口完成商业账户设置…",
+            "PROCESSING": "正在设置 WhatsApp 商业账户",
+            "SUCCESS_TITLE": "已连接 WhatsApp 商业账户！",
+            "INVALID_BUSINESS_DATA": "从 Facebook 收到的企业数据无效，请重试。",
+            "AUTH_NOT_COMPLETED": "身份验证未完成，请重新开始。",
+            "SUCCESS_FALLBACK": "WhatsApp 商业账户配置成功",
+            "MANUAL_FALLBACK": "如果号码已连接 WhatsApp 商业平台（API），或你是接入自有号码的技术服务商，请使用{link}流程。"
+          }
+        },
+        "VOICE": {
+          "DESC": "接入 Twilio 语音，通过电话为客户提供支持。",
+          "PHONE_NUMBER": {
+            "PLACEHOLDER": "输入电话号码（例如 +1234567890）",
+            "ERROR": "请输入符合 E.164 格式的电话号码（例如 +1234567890）"
+          },
+          "TWILIO": {
+            "ACCOUNT_SID": {
+              "PLACEHOLDER": "输入 Twilio 账户 SID",
+              "REQUIRED": "请填写账户 SID"
+            },
+            "AUTH_TOKEN": {
+              "PLACEHOLDER": "输入 Twilio 认证令牌",
+              "REQUIRED": "请填写认证令牌"
+            },
+            "API_KEY_SECRET": {
+              "PLACEHOLDER": "输入 Twilio API 密钥机密值",
+              "REQUIRED": "请填写 API 密钥机密值"
+            }
+          },
+          "CONFIGURATION": {
+            "TWILIO_VOICE_URL_TITLE": "Twilio 语音地址",
+            "TWILIO_VOICE_URL_SUBTITLE": "请在 Twilio 电话号码和 TwiML 应用中将此地址设置为语音地址。",
+            "TWILIO_STATUS_URL_TITLE": "Twilio 状态回调地址",
+            "TWILIO_STATUS_URL_SUBTITLE": "请在 Twilio 电话号码设置中将此地址设为状态回调地址。"
+          }
+        },
+        "EMAIL_CHANNEL": {
+          "EMAIL": {
+            "LABEL": "电子邮件",
+            "PLACEHOLDER": "电子邮件"
+          }
+        },
+        "AUTH": {
+          "CHANNEL": {
+            "EMAIL": {
+              "TITLE": "电子邮件"
+            }
+          }
+        },
+        "MICROSOFT": {
+          "TITLE": "微软邮箱"
+        }
+      },
+      "TABS": {
+        "ACCOUNT_HEALTH": "账户健康状况"
+      },
+      "ACCOUNT_HEALTH": {
+        "TITLE": "管理 WhatsApp 账户",
+        "DESCRIPTION": "查看 WhatsApp 账户状态、消息限额和质量，按需更新设置或解决问题。",
+        "GO_TO_SETTINGS": "前往 Meta 商务管理平台",
+        "NO_DATA": "暂无健康数据",
+        "FIELDS": {
+          "DISPLAY_PHONE_NUMBER": {
+            "LABEL": "显示的电话号码",
+            "TOOLTIP": "客户看到的电话号码"
+          },
+          "VERIFIED_NAME": {
+            "LABEL": "企业名称",
+            "TOOLTIP": "经 WhatsApp 验证的企业名称"
+          },
+          "DISPLAY_NAME_STATUS": {
+            "LABEL": "显示名称状态",
+            "TOOLTIP": "企业名称验证状态"
+          },
+          "QUALITY_RATING": {
+            "LABEL": "质量评级",
+            "TOOLTIP": "WhatsApp 对此账户的质量评级"
+          },
+          "MESSAGING_LIMIT_TIER": {
+            "LABEL": "消息限额等级",
+            "TOOLTIP": "账户每日消息限额"
+          },
+          "ACCOUNT_MODE": {
+            "LABEL": "账户模式",
+            "TOOLTIP": "WhatsApp 账户当前运行模式"
+          }
+        },
+        "VALUES": {
+          "TIERS": {
+            "TIER_250": "每 24 小时 250 位客户",
+            "TIER_1000": "每 24 小时 1,000 位客户",
+            "TIER_1K": "每 24 小时 1,000 位客户",
+            "TIER_10K": "每 24 小时 1 万位客户",
+            "TIER_100K": "每 24 小时 10 万位客户",
+            "TIER_UNLIMITED": "每 24 小时客户数不限",
+            "UNKNOWN": "暂无评级"
+          },
+          "STATUSES": {
+            "PENDING_REVIEW": "等待审核",
+            "AVAILABLE_WITHOUT_REVIEW": "无需审核即可使用",
+            "REJECTED": "审核未通过",
+            "DECLINED": "已拒绝",
+            "NON_EXISTS": "不存在"
+          },
+          "MODES": {
+            "SANDBOX": "沙盒"
+          }
         }
       }
     },
@@ -93,6 +235,16 @@
         "SECURITY_SECTION": {
           "NOTE": "管理账户的其他安全功能。",
           "MFA_BUTTON": "管理双重身份验证"
+        },
+        "SEND_MESSAGE": {
+          "CARD": {
+            "ENTER_KEY": {
+              "HEADING": "回车键 (↵)"
+            },
+            "CMD_ENTER_KEY": {
+              "HEADING": "Cmd/Ctrl + 回车键 (⌘ + ↵)"
+            }
+          }
         }
       }
     },
@@ -130,6 +282,784 @@
       },
       "API": {
         "SUCCESS_MESSAGE": "注册成功"
+      }
+    },
+    "CAMPAIGN": {
+      "WHATSAPP": {
+        "HEADER_TITLE": "WhatsApp 群发活动",
+        "EMPTY_STATE": {
+          "TITLE": "暂无 WhatsApp 群发活动",
+          "SUBTITLE": "通过 WhatsApp 向客户发送优惠或公告。点击“创建活动”开始。"
+        },
+        "CREATE": {
+          "TITLE": "创建 WhatsApp 群发活动",
+          "FORM": {
+            "TEMPLATE": {
+              "LABEL": "WhatsApp 模板",
+              "PLACEHOLDER": "选择模板",
+              "INFO": "选择此次活动使用的模板。",
+              "ERROR": "请选择模板",
+              "VARIABLE_PLACEHOLDER": "输入 {variable} 的值"
+            },
+            "API": {
+              "SUCCESS_MESSAGE": "WhatsApp 群发活动创建成功"
+            }
+          }
+        }
+      }
+    },
+    "CONTENT_TEMPLATES": {
+      "PARSER": {
+        "MEDIA_HEADER_LABEL": "{type} 标题"
+      }
+    },
+    "GENERAL_SETTINGS": {
+      "FORM": {
+        "TELEGRAM_RELAY": {
+          "DIGEST": "发送 10 分钟提醒，每天 09:00 发送日报（服务器时间）",
+          "BINDINGS": "授权客服（每行填写一组 Telegram 数字 ID=Chatwoot 用户 ID）"
+        }
+      }
+    },
+    "HELP_CENTER": {
+      "PORTAL": {
+        "PORTAL_SETTINGS": {
+          "LIST_ITEM": {
+            "PORTAL_CONFIG": {
+              "ITEMS": {
+                "SLUG": "网址别名"
+              }
+            }
+          },
+          "SEND_CNAME_INSTRUCTIONS": {
+            "API": {
+              "SUCCESS_MESSAGE": "CNAME 配置说明已发送",
+              "ERROR_MESSAGE": "发送 CNAME 配置说明失败"
+            }
+          }
+        },
+        "ADD": {
+          "LOGO": {
+            "LABEL": "标志"
+          },
+          "SLUG": {
+            "LABEL": "网址别名"
+          }
+        }
+      },
+      "CATEGORY": {
+        "ADD": {
+          "SLUG": {
+            "LABEL": "网址别名"
+          }
+        },
+        "EDIT": {
+          "SLUG": {
+            "LABEL": "网址别名"
+          }
+        }
+      },
+      "CATEGORY_PAGE": {
+        "CATEGORY_DIALOG": {
+          "FORM": {
+            "SLUG": {
+              "LABEL": "网址别名"
+            }
+          }
+        }
+      },
+      "CREATE_PORTAL_DIALOG": {
+        "SLUG": {
+          "LABEL": "网址别名"
+        }
+      },
+      "PORTAL_SETTINGS": {
+        "FORM": {
+          "HOME_PAGE_LINK": {
+            "ERROR": "请输入以 http:// 或 https:// 开头的有效首页网址。"
+          },
+          "SLUG": {
+            "LABEL": "网址别名"
+          }
+        },
+        "CONFIGURATION_FORM": {
+          "CUSTOM_DOMAIN": {
+            "STATUS_DESCRIPTION": "验证通过后即可使用自定义门户。",
+            "STATUS": {
+              "PENDING": "等待验证",
+              "ERROR": "验证失败"
+            },
+            "DIALOG": {
+              "FORMAT_ERROR": "请输入有效域名，例如 docs.yourdomain.com"
+            },
+            "DNS_CONFIGURATION_DIALOG": {
+              "COPY": "已复制 CNAME 记录",
+              "SEND_INSTRUCTIONS": {
+                "HEADER": "发送说明",
+                "DESCRIPTION": "如需开发人员协助，请在下方填写其邮箱，我们会向其发送配置说明。",
+                "PLACEHOLDER": "输入对方的邮箱",
+                "ERROR": "请输入有效的邮箱地址"
+              }
+            }
+          }
+        }
+      },
+      "PDF_UPLOAD": {
+        "TITLE": "上传 PDF 文档",
+        "DESCRIPTION": "上传 PDF 文档，由 AI 自动生成常见问题",
+        "DRAG_DROP_TEXT": "将 PDF 文件拖到这里，或点击选择",
+        "ADDITIONAL_CONTEXT_LABEL": "补充说明（可选）",
+        "ADDITIONAL_CONTEXT_PLACEHOLDER": "输入生成常见问题所需的背景信息或要求…"
+      },
+      "CONTENT_GENERATION": {
+        "NO_CONTENT": "暂无生成内容。请先上传 PDF 文档。",
+        "LOADING": "正在加载生成的内容…"
+      }
+    },
+    "INBOX": {
+      "REAUTHORIZE": {
+        "TITLE": "需要重新授权",
+        "DESCRIPTION": "WhatsApp 连接已过期，请重新连接以继续收发消息。",
+        "WHATSAPP_CONFIG_ID_MISSING": "尚未设置 WhatsApp 配置 ID，请联系管理员。"
+      }
+    },
+    "INTEGRATION_SETTINGS": {
+      "SHOPIFY": {
+        "DELETE": {
+          "TITLE": "删除 Shopify 集成",
+          "MESSAGE": "确定要删除 Shopify 集成吗？"
+        },
+        "STORE_URL": {
+          "TITLE": "连接 Shopify 商店",
+          "LABEL": "商店网址",
+          "HELP": "输入 Shopify 商店的 myshopify.com 网址",
+          "SUBMIT": "连接商店"
+        },
+        "ERROR": "连接 Shopify 失败。请重试，如问题持续，请联系技术支持。"
+      },
+      "LINEAR": {
+        "NO_LINKED_ISSUES": "未找到关联的问题",
+        "CTA": {
+          "DESCRIPTION": "尚未连接 Linear 工作区。请点击下方按钮连接工作区以使用此集成。"
+        }
+      },
+      "NOTION": {
+        "DELETE": {
+          "TITLE": "确定要删除 Notion 集成吗？",
+          "MESSAGE": "删除后将无法访问 Notion 工作区，所有相关功能也将停止运行。"
+        }
+      }
+    },
+    "CAPTAIN": {
+      "ASSISTANTS": {
+        "FORM": {
+          "FEATURES": {
+            "ALLOW_CITATIONS": "在回复中引用来源"
+          }
+        },
+        "SETTINGS": {
+          "BASIC_SETTINGS": {
+            "DESCRIPTION": "自定义助手在结束对话或转接人工时发送的消息。"
+          },
+          "SYSTEM_SETTINGS": {
+            "DESCRIPTION": "自定义助手在结束对话或转接人工时发送的消息。"
+          },
+          "CONTROL_ITEMS": {
+            "TITLE": "进阶设置",
+            "DESCRIPTION": "依次设置问题范围、处理场景和回复方式，让助手按你的要求工作。",
+            "OPTIONS": {
+              "GUARDRAILS": {
+                "TITLE": "回答范围",
+                "DESCRIPTION": "指定助手可以回答的问题，避免回答禁止或无关的话题。"
+              },
+              "SCENARIOS": {
+                "TITLE": "处理场景",
+                "DESCRIPTION": "告诉助手在用户遇到困难或申请退款等场景下该如何处理。"
+              },
+              "RESPONSE_GUIDELINES": {
+                "TITLE": "回复规范",
+                "DESCRIPTION": "设置回复的语气和结构，例如亲切易懂、简短明快或正式详细。"
+              }
+            }
+          }
+        },
+        "GUARDRAILS": {
+          "TITLE": "回答范围",
+          "DESCRIPTION": "指定助手可以回答的问题，避免回答禁止或无关的话题。",
+          "BREADCRUMB": {
+            "TITLE": "回答范围"
+          },
+          "BULK_ACTION": {
+            "SELECTED": "已选择 {count} 项 | 已选择 {count} 项"
+          },
+          "ADD": {
+            "SUGGESTED": {
+              "TITLE": "回答范围示例",
+              "ADD_SINGLE": "添加此项",
+              "PLACEHOLDER": "输入另一条回答限制…"
+            },
+            "NEW": {
+              "TITLE": "添加回答限制",
+              "PLACEHOLDER": "输入另一条回答限制…"
+            }
+          },
+          "EMPTY_MESSAGE": "暂无回答限制。请创建或添加示例。",
+          "SEARCH_EMPTY_MESSAGE": "未找到匹配的回答限制。",
+          "API": {
+            "ADD": {
+              "SUCCESS": "已添加回答限制",
+              "ERROR": "添加回答限制失败，请重试。"
+            },
+            "UPDATE": {
+              "SUCCESS": "已更新回答限制",
+              "ERROR": "更新回答限制失败，请重试。"
+            },
+            "DELETE": {
+              "SUCCESS": "已删除回答限制",
+              "ERROR": "删除回答限制失败，请重试。"
+            }
+          }
+        },
+        "RESPONSE_GUIDELINES": {
+          "TITLE": "回复规范",
+          "DESCRIPTION": "设置回复的语气和结构，例如亲切易懂、简短明快或正式详细。",
+          "BREADCRUMB": {
+            "TITLE": "回复规范"
+          },
+          "BULK_ACTION": {
+            "SELECTED": "已选择 {count} 项 | 已选择 {count} 项"
+          },
+          "ADD": {
+            "SUGGESTED": {
+              "TITLE": "回复规范示例",
+              "ADD_SINGLE": "添加此项",
+              "PLACEHOLDER": "输入另一条回复规范…"
+            },
+            "NEW": {
+              "TITLE": "添加回复规范",
+              "PLACEHOLDER": "输入另一条回复规范…"
+            }
+          },
+          "EMPTY_MESSAGE": "暂无回复规范。请创建或添加示例。",
+          "SEARCH_EMPTY_MESSAGE": "未找到匹配的回复规范。",
+          "API": {
+            "ADD": {
+              "SUCCESS": "已添加回复规范",
+              "ERROR": "添加回复规范失败，请重试。"
+            },
+            "UPDATE": {
+              "SUCCESS": "已更新回复规范",
+              "ERROR": "更新回复规范失败，请重试。"
+            },
+            "DELETE": {
+              "SUCCESS": "已删除回复规范",
+              "ERROR": "删除回复规范失败，请重试。"
+            }
+          }
+        },
+        "SCENARIOS": {
+          "TITLE": "处理场景",
+          "DESCRIPTION": "告诉助手在用户遇到困难或申请退款等场景下该如何处理。",
+          "BREADCRUMB": {
+            "TITLE": "处理场景"
+          },
+          "BULK_ACTION": {
+            "SELECTED": "已选择 {count} 项 | 已选择 {count} 项"
+          },
+          "ADD": {
+            "SUGGESTED": {
+              "TITLE": "场景示例",
+              "ADD_SINGLE": "添加此项",
+              "TOOLS_USED": "使用的工具："
+            },
+            "NEW": {
+              "CREATE": "添加场景",
+              "TITLE": "创建场景",
+              "FORM": {
+                "TITLE": {
+                  "PLACEHOLDER": "输入场景名称",
+                  "ERROR": "请填写场景名称"
+                },
+                "DESCRIPTION": {
+                  "PLACEHOLDER": "说明何时以及如何使用此场景",
+                  "ERROR": "请填写场景说明"
+                },
+                "INSTRUCTION": {
+                  "LABEL": "处理方式",
+                  "PLACEHOLDER": "描述此场景的适用条件和处理方式",
+                  "ERROR": "请填写场景内容"
+                }
+              }
+            }
+          },
+          "UPDATE": {
+            "UPDATE": "保存更改"
+          },
+          "EMPTY_MESSAGE": "暂无场景。请创建或添加示例。",
+          "SEARCH_EMPTY_MESSAGE": "未找到匹配的场景。",
+          "API": {
+            "ADD": {
+              "SUCCESS": "已添加场景",
+              "ERROR": "添加场景失败，请重试。"
+            },
+            "UPDATE": {
+              "SUCCESS": "已更新场景",
+              "ERROR": "更新场景失败，请重试。"
+            },
+            "DELETE": {
+              "SUCCESS": "已删除场景",
+              "ERROR": "删除场景失败，请重试。"
+            }
+          }
+        }
+      },
+      "DOCUMENTS": {
+        "FORM": {
+          "TYPE": {
+            "LABEL": "文档类型"
+          }
+        }
+      },
+      "CUSTOM_TOOLS": {
+        "ADD_NEW": "创建工具",
+        "EMPTY_STATE": {
+          "TITLE": "暂无自定义工具",
+          "SUBTITLE": "创建自定义工具，让助手连接外部接口和服务，代你查询数据或执行操作。",
+          "FEATURE_SPOTLIGHT": {
+            "TITLE": "自定义工具",
+            "NOTE": "通过自定义工具连接外部接口和服务，让助手查询数据、执行操作或接入现有系统。"
+          }
+        },
+        "FORM_DESCRIPTION": "配置自定义工具以连接外部接口",
+        "OPTIONS": {
+          "EDIT_TOOL": "编辑工具",
+          "DELETE_TOOL": "删除工具"
+        },
+        "CREATE": {
+          "TITLE": "创建自定义工具",
+          "SUCCESS_MESSAGE": "已创建自定义工具",
+          "ERROR_MESSAGE": "创建自定义工具失败"
+        },
+        "EDIT": {
+          "TITLE": "编辑自定义工具",
+          "SUCCESS_MESSAGE": "已更新自定义工具",
+          "ERROR_MESSAGE": "更新自定义工具失败"
+        },
+        "DELETE": {
+          "TITLE": "删除自定义工具",
+          "DESCRIPTION": "确定要删除此自定义工具吗？此操作无法撤销。",
+          "SUCCESS_MESSAGE": "已删除自定义工具",
+          "ERROR_MESSAGE": "删除自定义工具失败"
+        },
+        "FORM": {
+          "TITLE": {
+            "LABEL": "工具名称",
+            "PLACEHOLDER": "订单查询",
+            "ERROR": "请填写工具名称"
+          },
+          "DESCRIPTION": {
+            "PLACEHOLDER": "通过订单编号查询订单详情"
+          },
+          "HTTP_METHOD": {
+            "LABEL": "请求方法"
+          },
+          "ENDPOINT_URL": {
+            "LABEL": "接口地址",
+            "ERROR": "请输入有效网址"
+          },
+          "AUTH_TYPE": {
+            "LABEL": "认证类型"
+          },
+          "AUTH_TYPES": {
+            "BEARER": "持有者令牌",
+            "BASIC": "基本认证"
+          },
+          "AUTH_CONFIG": {
+            "BEARER_TOKEN": "持有者令牌",
+            "BEARER_TOKEN_PLACEHOLDER": "输入持有者令牌",
+            "USERNAME": "用户名",
+            "USERNAME_PLACEHOLDER": "输入用户名",
+            "PASSWORD_PLACEHOLDER": "输入密码",
+            "API_KEY": "请求头名称",
+            "API_VALUE": "请求头值",
+            "API_VALUE_PLACEHOLDER": "输入 API 密钥值"
+          },
+          "PARAMETERS": {
+            "LABEL": "参数",
+            "HELP_TEXT": "设置需要从用户问题中提取的参数"
+          },
+          "ADD_PARAMETER": "添加参数",
+          "PARAM_NAME": {
+            "PLACEHOLDER": "参数名称（例如 order_id）"
+          },
+          "PARAM_TYPES": {
+            "STRING": "字符串",
+            "BOOLEAN": "布尔值",
+            "ARRAY": "数组",
+            "OBJECT": "对象"
+          },
+          "PARAM_DESCRIPTION": {
+            "PLACEHOLDER": "参数说明"
+          },
+          "REQUEST_TEMPLATE": {
+            "LABEL": "请求正文模板（可选）"
+          },
+          "RESPONSE_TEMPLATE": {
+            "LABEL": "响应模板（可选）",
+            "PLACEHOLDER": "订单 {'{{'} order_id {'}}'} 状态：{'{{'} status {'}}'}"
+          },
+          "ERRORS": {
+            "PARAM_NAME_REQUIRED": "请填写参数名称"
+          }
+        }
+      }
+    },
+    "REPORT": {
+      "PAGINATION": {
+        "PER_PAGE_TEMPLATE": "每页 {size} 条"
+      }
+    },
+    "LABEL_REPORTS": {
+      "DESCRIPTION": "查看各标签的对话数量、响应时间、解决耗时和已解决数量。点击标签名称查看详情。"
+    },
+    "INBOX_REPORTS": {
+      "ALL_INBOXES": "全部收件箱",
+      "SEARCH_INBOX": "搜索收件箱"
+    },
+    "OVERVIEW_REPORTS": {
+      "RESOLUTION_HEATMAP": {
+        "HEADER": "已解决数"
+      }
+    },
+    "SIDEBAR": {
+      "REPORTS_SLA": "服务等级协议",
+      "AGENT_ASSIGNMENT": "客服分配",
+      "SLA": "服务等级协议"
+    },
+    "SECURITY_SETTINGS": {
+      "SAML": {
+        "TITLE": "SAML 单点登录",
+        "NOTE": "为账户配置 SAML 单点登录，用户将通过身份提供商验证身份，无需输入邮箱和密码。",
+        "ACS_URL": {
+          "LABEL": "断言接收地址",
+          "TOOLTIP": "断言消费服务地址：请在身份提供商中将其设为接收 SAML 响应的目标地址。"
+        },
+        "SSO_URL": {
+          "LABEL": "单点登录地址",
+          "HELP": "发送 SAML 认证请求的地址"
+        },
+        "CERTIFICATE": {
+          "LABEL": "PEM 格式的签名证书",
+          "HELP": "身份提供商用于验证 SAML 响应的公钥证书"
+        },
+        "FINGERPRINT": {
+          "LABEL": "证书指纹",
+          "TOOLTIP": "证书的 SHA-1 指纹，可用于核对身份提供商中配置的证书。"
+        },
+        "SP_ENTITY_ID": {
+          "LABEL": "服务提供商实体 ID",
+          "HELP": "此应用作为服务提供商的唯一标识（自动生成）。",
+          "TOOLTIP": "Chatwoot 作为服务提供商的唯一标识，请在身份提供商中配置。"
+        },
+        "IDP_ENTITY_ID": {
+          "LABEL": "身份提供商实体 ID",
+          "HELP": "身份提供商的唯一标识，通常可在其配置中找到。"
+        },
+        "API": {
+          "SUCCESS": "已更新 SAML 设置",
+          "ERROR": "更新 SAML 设置失败",
+          "ERROR_LOADING": "加载 SAML 设置失败",
+          "DISABLED": "已停用 SAML 设置"
+        },
+        "VALIDATION": {
+          "REQUIRED_FIELDS": "请填写单点登录地址、身份提供商实体 ID 和证书",
+          "SSO_URL_ERROR": "请输入有效的单点登录地址",
+          "CERTIFICATE_ERROR": "请填写证书",
+          "IDP_ENTITY_ID_ERROR": "请填写身份提供商实体 ID"
+        },
+        "ENTERPRISE_PAYWALL": {
+          "AVAILABLE_ON": "仅企业版支持 SAML 单点登录。",
+          "UPGRADE_PROMPT": "升级到企业版，使用 SAML 单点登录及其他高级安全功能。"
+        },
+        "PAYWALL": {
+          "TITLE": "升级以启用 SAML 单点登录",
+          "AVAILABLE_ON": "仅企业版支持 SAML 单点登录。",
+          "UPGRADE_PROMPT": "升级套餐，使用 SAML 单点登录及其他高级功能。"
+        },
+        "ATTRIBUTE_MAPPING": {
+          "TITLE": "SAML 属性设置",
+          "DESCRIPTION": "请在身份提供商中配置以下属性映射"
+        },
+        "INFO_SECTION": {
+          "TITLE": "服务提供商信息",
+          "TOOLTIP": "复制这些值并在身份提供商中配置，以建立 SAML 连接。"
+        }
+      }
+    },
+    "ASSIGNMENT_POLICY": {
+      "INDEX": {
+        "HEADER": {
+          "TITLE": "客服分配",
+          "DESCRIPTION": "根据收件箱和客服的需求制定策略，分配对话并管理工作量。了解详情"
+        },
+        "ASSIGNMENT_POLICY": {
+          "TITLE": "分配策略",
+          "DESCRIPTION": "管理收件箱中的对话分配方式。",
+          "FEATURES": [
+            "平均分配对话或按剩余接待能力分配",
+            "设置公平分配规则，避免个别客服负担过重",
+            "将收件箱添加到策略，每个收件箱只能关联一项策略"
+          ]
+        },
+        "AGENT_CAPACITY_POLICY": {
+          "TITLE": "客服接待上限策略",
+          "DESCRIPTION": "管理客服工作量。",
+          "FEATURES": [
+            "设置每个收件箱的最大对话数",
+            "按标签和时间设置排除规则",
+            "将客服添加到策略，每位客服只能关联一项策略"
+          ]
+        }
+      },
+      "AGENT_ASSIGNMENT_POLICY": {
+        "INDEX": {
+          "HEADER": {
+            "TITLE": "分配策略",
+            "CREATE_POLICY": "新建策略"
+          },
+          "CARD": {
+            "ORDER": "顺序",
+            "INACTIVE": "未启用",
+            "POPOVER": "已添加的收件箱"
+          },
+          "NO_RECORDS_FOUND": "暂无分配策略"
+        },
+        "CREATE": {
+          "HEADER": {
+            "TITLE": "创建分配策略"
+          },
+          "CREATE_BUTTON": "创建策略",
+          "API": {
+            "SUCCESS_MESSAGE": "已创建分配策略",
+            "ERROR_MESSAGE": "创建分配策略失败"
+          }
+        },
+        "EDIT": {
+          "HEADER": {
+            "TITLE": "编辑分配策略"
+          },
+          "EDIT_BUTTON": "更新策略",
+          "CONFIRM_ADD_INBOX_DIALOG": {
+            "TITLE": "添加收件箱",
+            "DESCRIPTION": "收件箱 {inboxName} 已关联其他策略。确定改为关联此策略吗？原关联将被解除。",
+            "CONFIRM_BUTTON_LABEL": "继续"
+          },
+          "API": {
+            "SUCCESS_MESSAGE": "已更新分配策略",
+            "ERROR_MESSAGE": "更新分配策略失败"
+          },
+          "INBOX_API": {
+            "ADD": {
+              "SUCCESS_MESSAGE": "已将收件箱添加到策略",
+              "ERROR_MESSAGE": "添加收件箱到策略失败"
+            },
+            "REMOVE": {
+              "SUCCESS_MESSAGE": "已从策略移除收件箱",
+              "ERROR_MESSAGE": "从策略移除收件箱失败"
+            }
+          }
+        },
+        "FORM": {
+          "NAME": {
+            "LABEL": "策略名称：",
+            "PLACEHOLDER": "输入策略名称"
+          },
+          "STATUS": {
+            "ACTIVE": "策略已启用",
+            "INACTIVE": "策略未启用"
+          },
+          "ASSIGNMENT_ORDER": {
+            "LABEL": "分配顺序",
+            "ROUND_ROBIN": {
+              "LABEL": "轮流分配",
+              "DESCRIPTION": "将对话平均分配给客服。"
+            },
+            "BALANCED": {
+              "LABEL": "按负载分配",
+              "DESCRIPTION": "根据客服剩余接待能力分配对话。"
+            }
+          },
+          "ASSIGNMENT_PRIORITY": {
+            "LABEL": "分配优先级",
+            "EARLIEST_CREATED": {
+              "LABEL": "最早创建",
+              "DESCRIPTION": "优先分配最早创建的对话。"
+            },
+            "LONGEST_WAITING": {
+              "LABEL": "等待最久",
+              "DESCRIPTION": "优先分配等待时间最长的对话。"
+            }
+          },
+          "FAIR_DISTRIBUTION": {
+            "LABEL": "公平分配策略",
+            "DESCRIPTION": "限制每位客服在指定时间内可分配的对话数，避免个别客服负担过重。此项必填，默认每小时 100 个对话。",
+            "INPUT_MAX": "最多分配",
+            "DURATION": "个对话，每位客服每"
+          },
+          "INBOXES": {
+            "LABEL": "已添加的收件箱",
+            "DESCRIPTION": "添加适用此策略的收件箱。",
+            "ADD_BUTTON": "添加收件箱",
+            "DROPDOWN": {
+              "SEARCH_PLACEHOLDER": "搜索并选择要添加的收件箱"
+            },
+            "EMPTY_STATE": "尚未添加收件箱，请先添加一个。",
+            "API": {
+              "SUCCESS_MESSAGE": "已将收件箱添加到策略",
+              "ERROR_MESSAGE": "添加收件箱到策略失败"
+            }
+          }
+        },
+        "DELETE_POLICY": {
+          "SUCCESS_MESSAGE": "已删除分配策略",
+          "ERROR_MESSAGE": "删除分配策略失败"
+        }
+      },
+      "AGENT_CAPACITY_POLICY": {
+        "INDEX": {
+          "HEADER": {
+            "TITLE": "客服接待上限",
+            "CREATE_POLICY": "新建策略"
+          },
+          "CARD": {
+            "POPOVER": "已添加的客服"
+          },
+          "NO_RECORDS_FOUND": "暂无客服接待上限策略"
+        },
+        "CREATE": {
+          "HEADER": {
+            "TITLE": "创建客服接待上限策略"
+          },
+          "CREATE_BUTTON": "创建策略",
+          "API": {
+            "SUCCESS_MESSAGE": "已创建客服接待上限策略",
+            "ERROR_MESSAGE": "创建客服接待上限策略失败"
+          }
+        },
+        "EDIT": {
+          "HEADER": {
+            "TITLE": "编辑客服接待上限策略"
+          },
+          "EDIT_BUTTON": "更新策略",
+          "CONFIRM_ADD_AGENT_DIALOG": {
+            "TITLE": "添加客服",
+            "DESCRIPTION": "客服 {agentName} 已关联其他策略。确定改为关联此策略吗？原关联将被解除。",
+            "CONFIRM_BUTTON_LABEL": "继续"
+          },
+          "API": {
+            "SUCCESS_MESSAGE": "已更新客服接待上限策略",
+            "ERROR_MESSAGE": "更新客服接待上限策略失败"
+          },
+          "AGENT_API": {
+            "ADD": {
+              "SUCCESS_MESSAGE": "已将客服添加到策略",
+              "ERROR_MESSAGE": "添加客服到策略失败"
+            },
+            "REMOVE": {
+              "SUCCESS_MESSAGE": "已从策略移除客服",
+              "ERROR_MESSAGE": "从策略移除客服失败"
+            }
+          }
+        },
+        "FORM": {
+          "NAME": {
+            "LABEL": "策略名称：",
+            "PLACEHOLDER": "输入策略名称"
+          },
+          "INBOX_CAPACITY_LIMIT": {
+            "LABEL": "收件箱接待上限",
+            "ADD_BUTTON": "添加收件箱",
+            "FIELD": {
+              "SELECT_INBOX": "选择收件箱",
+              "MAX_CONVERSATIONS": "对话数上限",
+              "SET_LIMIT": "设置上限"
+            }
+          },
+          "EXCLUSION_RULES": {
+            "LABEL": "排除规则",
+            "DESCRIPTION": "满足以下条件的对话不计入客服接待上限",
+            "TAGS": {
+              "LABEL": "排除带有指定标签的对话",
+              "DROPDOWN": {
+                "SEARCH_PLACEHOLDER": "搜索并选择要添加的标签"
+              },
+              "EMPTY_STATE": "此策略尚未添加标签。"
+            },
+            "DURATION": {
+              "LABEL": "排除超过指定时长的对话",
+              "PLACEHOLDER": "设置时间"
+            }
+          },
+          "USERS": {
+            "LABEL": "已分配客服",
+            "DESCRIPTION": "添加适用此策略的客服。",
+            "ADD_BUTTON": "添加客服",
+            "DROPDOWN": {
+              "SEARCH_PLACEHOLDER": "搜索并选择要添加的客服"
+            },
+            "EMPTY_STATE": "未添加客服",
+            "API": {
+              "SUCCESS_MESSAGE": "已将客服添加到策略",
+              "ERROR_MESSAGE": "添加客服到策略失败"
+            }
+          }
+        },
+        "DELETE_POLICY": {
+          "SUCCESS_MESSAGE": "已删除客服接待上限策略",
+          "ERROR_MESSAGE": "删除客服接待上限策略失败"
+        }
+      },
+      "DELETE_POLICY": {
+        "TITLE": "删除策略",
+        "DESCRIPTION": "确定要删除此策略吗？此操作无法撤销。"
+      }
+    },
+    "SLA": {
+      "LIST": {
+        "RESPONSE_TYPES": {
+          "SHORT_HAND": {
+            "FRT": "首次响应时间",
+            "NRT": "后续响应时间"
+          }
+        }
+      }
+    },
+    "WHATSAPP_TEMPLATES": {
+      "MODAL": {
+        "TEMPLATE_SELECTED_SUBTITLE": "配置模板：{templateName}"
+      },
+      "PICKER": {
+        "HEADER": "页眉",
+        "BODY": "正文",
+        "FOOTER": "页脚",
+        "BUTTONS": "按钮",
+        "MEDIA_CONTENT": "媒体内容",
+        "MEDIA_CONTENT_FALLBACK": "媒体内容",
+        "NO_TEMPLATES_AVAILABLE": "暂无 WhatsApp 模板。请点击刷新，从 WhatsApp 同步模板。",
+        "REFRESH_BUTTON": "刷新模板",
+        "REFRESH_SUCCESS": "已开始刷新模板，更新可能需要几分钟。",
+        "REFRESH_ERROR": "刷新模板失败，请重试。"
+      },
+      "PARSER": {
+        "MEDIA_HEADER_LABEL": "{type} 标题",
+        "OTP_CODE": "输入 4 至 8 位动态验证码",
+        "EXPIRY_MINUTES": "输入有效期（分钟）",
+        "BUTTON_PARAMETERS": "按钮参数",
+        "BUTTON_LABEL": "按钮 {index}",
+        "COUPON_CODE": "输入优惠码（最多 15 个字符）",
+        "MEDIA_URL_LABEL": "输入 {type} 网址",
+        "DOCUMENT_NAME_PLACEHOLDER": "输入文档文件名（例如 Invoice_2025.pdf）",
+        "BUTTON_PARAMETER": "输入按钮参数"
       }
     }
   }

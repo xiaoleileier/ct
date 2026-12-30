@@ -15,10 +15,12 @@ class Captain::Tools::HttpTool < Agents::Tool
     url = @custom_tool.build_request_url(params)
     body = @custom_tool.build_request_body(params)
 
+    usage = Current.captain_usage
+    usage[:tool_started] = true if usage
     response = execute_http_request(url, body)
     @custom_tool.format_response(response.body)
   rescue StandardError => e
-    Rails.logger.error("HttpTool execution error for #{@custom_tool.slug}: #{e.class} - #{e.message}")
+    Rails.logger.error("HttpTool execution error for #{@custom_tool.slug}: #{e.class}")
     'An error occurred while executing the request'
   end
 

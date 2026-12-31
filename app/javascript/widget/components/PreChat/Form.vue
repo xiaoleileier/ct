@@ -1,4 +1,6 @@
 <script>
+import FirstMessage from './FirstMessage.vue';
+import { visiblePreChatFields } from '../../helpers/preChatFields';
 import { hotQuestions } from '../../helpers/hotQuestions';
 import CustomButton from 'shared/components/Button.vue';
 import Spinner from 'shared/components/Spinner.vue';
@@ -13,6 +15,7 @@ import PhoneInput from 'widget/components/Form/PhoneInput.vue';
 
 export default {
   components: {
+    FirstMessage,
     CustomButton,
     Spinner,
     FormKit,
@@ -88,39 +91,16 @@ export default {
     preChatFields() {
       return this.preChatFormEnabled ? this.options.preChatFields : [];
     },
-    filteredPreChatFields() {
-      const isUserEmailAvailable = this.currentUser.has_email;
-      const isUserPhoneNumberAvailable = this.currentUser.has_phone_number;
-      const isUserIdentifierAvailable = !!this.currentUser.identifier;
-
-      const isUserNameAvailable = !!(
-        isUserIdentifierAvailable ||
-        isUserEmailAvailable ||
-        isUserPhoneNumberAvailable
-      );
-      return this.preChatFields.filter(field => {
-        if (isUserEmailAvailable && field.name === 'emailAddress') {
-          return false;
-        }
-        if (isUserPhoneNumberAvailable && field.name === 'phoneNumber') {
-          return false;
-        }
-        if (isUserNameAvailable && field.name === 'fullName') {
-          return false;
-        }
-        return true;
-      });
-    },
     enabledPreChatFields() {
-      return this.filteredPreChatFields
-        .filter(field => field.enabled)
-        .map(field => ({
+      return visiblePreChatFields(this.preChatFields, this.currentUser).map(
+        field => ({
           ...field,
           type:
             field.name === 'phoneNumber'
               ? this.phoneInput
               : this.findFieldType(field.type),
-        }));
+        })
+      );
     },
     conversationCustomAttributes() {
       let conversationAttributes = {};
@@ -239,6 +219,10 @@ export default {
       }
       return {};
     },
+    sendFirstMessage(message) {
+      this.formValues.message = message;
+      this.onSubmit();
+    },
     onSubmit() {
       const { emailAddress, fullName, phoneNumber, message } = this.formValues;
       this.$emit('submitPreChat', {
@@ -256,8 +240,21 @@ export default {
 </script>
 
 <template>
-  <!-- hide the default submit button for now -->
+  <FirstMessage
+    v-if="!hasActiveCampaign && !enabledPreChatFields.length"
+    :busy="isCreatingConversation"
+    :failed="!!$store.state.conversation.uiFlags.createFailed"
+    :initial-message="formValues.message"
+    @send="sendFirstMessage"
+  >
+    <div
+      v-if="shouldShowHeaderMessage"
+      v-dompurify-html="formatMessage(headerMessage, false)"
+      class="text-center text-sm text-n-slate-11 [overflow-wrap:anywhere]"
+    />
+  </FirstMessage>
   <FormKit
+    v-else
     v-model="formValues"
     type="form"
     form-class="flex flex-col flex-1 w-full p-6 overflow-y-auto"

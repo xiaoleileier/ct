@@ -1,5 +1,6 @@
 {
   "zh_CN": {
+    "FIRST_MESSAGE": { "TITLE": "有什么可以帮您？", "SEND": "发送消息" },
     "QUICK_QUESTIONS": { "TITLE": "猜你想问：", "DISMISS": "收起" },
     "CAPTAIN_VOTE": { "yes": "已解决", "no": "未解决", "THANKS": "感谢反馈", "RETRY": "请重试" },
     "ACCESSIBILITY": {

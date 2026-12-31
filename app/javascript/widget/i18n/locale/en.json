@@ -1,4 +1,5 @@
 {
+  "FIRST_MESSAGE": { "TITLE": "How can we help?", "SEND": "Send message" },
   "QUICK_QUESTIONS": { "TITLE": "Quick Questions:", "DISMISS": "Dismiss" },
   "CAPTAIN_VOTE": { "yes": "Solved", "no": "Not solved", "THANKS": "Thanks for your feedback", "RETRY": "Please retry" },
   "ACCESSIBILITY": {

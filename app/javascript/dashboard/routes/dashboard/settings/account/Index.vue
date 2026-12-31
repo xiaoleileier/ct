@@ -20,6 +20,7 @@ import AccountDelete from './components/AccountDelete.vue';
 import AutoResolve from './components/AutoResolve.vue';
 import AudioTranscription from './components/AudioTranscription.vue';
 import SectionLayout from './components/SectionLayout.vue';
+import TelegramAgentBindings from './components/TelegramAgentBindings.vue';
 import TelegramReminderSettings from './components/TelegramReminderSettings.vue';
 import { reminderDefaults } from 'shared/constants/telegramReminder';
 import SupportSettings from './components/SupportSettings.vue';
@@ -28,6 +29,7 @@ import Switch from 'next/switch/Switch.vue';
 export default {
   components: {
     SupportSettings,
+    TelegramAgentBindings,
     TelegramReminderSettings,
     BaseSettingsHeader,
     NextButton,
@@ -165,6 +167,12 @@ export default {
     },
   },
   watch: {
+    accountId() {
+      this.telegramRelayBotToken = '';
+      this.telegramRelayStatus = null;
+      this.hasAutoTestedTelegram = false;
+      this.initializeAccount();
+    },
     currentAccount: {
       handler(account) {
         if (account && account.id) {
@@ -229,7 +237,7 @@ export default {
         this.widgetLoadMode = s.widget_load_mode || 'smart';
         this.widgetProfileFields = s.widget_profile_fields || [];
         this.telegramRelayConfigured = !!s.telegram_relay_configured;
-        this.telegramRelayBindings = s.telegram_relay_bindings ?? null;
+        this.telegramRelayBindings = s.telegram_relay_configured === undefined ? null : (s.telegram_relay_bindings || '');
         this.telegramSupportDigest = !!s.telegram_support_digest;
         this.telegramRelayGroupId = s.telegram_relay_group_id || '';
         this.telegramGroupUrl = s.telegram_group_url || '';
@@ -279,7 +287,14 @@ export default {
       }
     },
 
+    validRelayBindings() {
+      if (this.$refs.relayBindings?.valid) return true;
+      useAlert(this.supportT('relay.check'));
+      return false;
+    },
+
     async saveTelegramRelay() {
+      if (!this.validRelayBindings()) return;
       try {
         this.isSavingTelegramRelay = true;
         await this.$store.dispatch('accounts/update', {
@@ -321,6 +336,7 @@ export default {
     },
 
     async setupTelegramWebhook() {
+      if (!this.validRelayBindings()) return;
       const token = (this.telegramRelayBotToken || '').trim();
       if (!token && !this.telegramRelayConfigured) {
         useAlert(
@@ -617,10 +633,13 @@ export default {
             </p>
           </div>
 
-          <label class="grid gap-2 text-sm">
-            {{ supportT('relay.bindings') }}
-            <textarea v-model="telegramRelayBindings" rows="3" />
-          </label>
+          <TelegramAgentBindings
+            :key="accountId"
+            ref="relayBindings"
+            v-model="telegramRelayBindings"
+            :account-id="accountId"
+            :bot-username="telegramRelayBotUsername"
+          />
           <label class="flex items-center gap-2 text-sm">
             <input v-model="telegramSupportDigest" type="checkbox" />
             {{ supportT('relay.digest') }}

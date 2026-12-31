@@ -46,6 +46,7 @@ class Webhooks::TelegramRelayController < ApplicationController
     msg = params[:message]
     return head :ok if msg.blank?
     return head :ok if msg.dig(:from, :is_bot)
+    return reply_with_telegram_id(msg) if msg.dig(:chat, :type) == 'private'
 
     chat_id = msg.dig(:chat, :id).to_s
     thread_id = msg[:message_thread_id]
@@ -92,6 +93,39 @@ class Webhooks::TelegramRelayController < ApplicationController
     Rails.logger.error "Telegram relay webhook error: #{e.class.name}\n#{e.backtrace.first(5).join("\n")}"
     head :ok
   end
+
+  # Private chats have no forum topic. Authenticate the bot before replying,
+  # and never use a forwarded sender or a user-supplied ID as the destination.
+  def reply_with_telegram_id(msg)
+    id = msg.dig(:from, :id).to_s
+    return head :ok unless id.match?(/\A[1-9]\d{0,18}\z/) && msg.dig(:chat, :id).to_s == id
+    return head :ok if msg[:sender_chat].present? || msg[:text].blank?
+
+    signature = request.headers['X-Telegram-Bot-Api-Secret-Token'].to_s
+    return head :unauthorized unless signature.match?(/\A[a-f0-9]{64}\z/)
+
+    bots = Account.active.where("settings ->> 'telegram_relay_bot_token' <> ''").select(:id, :settings)
+    account = bots.find_each.find do |candidate|
+      Telegram::ForumRelayService.enabled?(candidate) &&
+        ActiveSupport::SecurityUtils.secure_compare(signature, relay_secret(Telegram::ForumRelayService.bot_token(candidate)))
+    end
+    return head :unauthorized unless account
+    command = msg[:text].strip.split(/[@\s]/, 2).first
+    show_help = command.start_with?('/') && !%w[/start /id].include?(command)
+    key = "tg:private-id:#{account.id}:#{id}:#{show_help ? 'help' : 'id'}"
+    return head :ok unless Redis::Alfred.set(key, '1', nx: true, ex: 3)
+
+    text = "你的 Telegram 数字 ID：\n<code>#{id}</code>\n\n点击数字即可复制。查询 ID 不会自动授予客服权限。"
+    if show_help
+      text = "私聊可发送 /id 查询本人 ID。客服指令请在客服群中打开对应访客的话题后发送，私聊不会操作任何会话。\n\n#{text}"
+    end
+    result = HTTParty.post(Telegram::ForumRelayService.api_url('sendMessage', account),
+                           body: { chat_id: id, text: text, parse_mode: 'HTML' }, timeout: 5)
+    Rails.logger.warn("Telegram ID reply failed: HTTP #{result.code}") unless result.success?
+    head :ok
+  end
+
+  private :reply_with_telegram_id
 
   def handle_callback_query(cq)
     cq_id = cq[:id]
@@ -425,6 +459,7 @@ class Webhooks::TelegramRelayController < ApplicationController
     ]
 
     scopes = [
+      { type: 'all_private_chats' },
       { type: 'default' },
       { type: 'all_group_chats' },
       { type: 'all_chat_administrators' }
@@ -435,12 +470,17 @@ class Webhooks::TelegramRelayController < ApplicationController
       scopes << { type: 'chat_administrators', chat_id: group_id }
     end
 
+    private_commands = [
+      { command: 'id', description: '查看我的 Telegram 数字 ID' },
+      { command: 'help', description: '如何使用客服指令' }
+    ]
     results = []
     scopes.each do |scope|
+      menu = %w[default all_private_chats].include?(scope[:type]) ? private_commands : commands
       res = HTTParty.post(
         "https://api.telegram.org/bot#{bot_token}/setMyCommands",
         headers: { 'Content-Type' => 'application/json' },
-        body: { commands: commands, scope: scope }.to_json
+        body: { commands: menu, scope: scope }.to_json
       )
       results << (res.parsed_response || {}) rescue nil
     end
@@ -475,7 +515,7 @@ class Webhooks::TelegramRelayController < ApplicationController
     res = HTTParty.post("https://api.telegram.org/bot#{bot_token}/setWebhook", body: {
       url: webhook_url,
       secret_token: relay_secret(bot_token),
-      allowed_updates: ['message', 'edited_message', 'callback_query']
+      allowed_updates: %w[message edited_message callback_query].to_json
     })
 
     # Auto register / command menu in Telegram across all scopes
@@ -559,7 +599,7 @@ class Webhooks::TelegramRelayController < ApplicationController
     bot_token = Telegram::ForumRelayService.bot_token(account)
     return if bot_token.blank?
 
-    cache_key = "tg_commands_registered_v4_#{Digest::MD5.hexdigest("#{bot_token}_#{group_id}")}"
+    cache_key = "tg_commands_registered_v5_#{Digest::MD5.hexdigest("#{bot_token}_#{group_id}")}"
     return if Rails.cache.exist?(cache_key)
 
     self.class.register_telegram_commands(bot_token, group_id)

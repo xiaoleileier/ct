@@ -1,4 +1,6 @@
 <script setup>
+import getUuid from '../helpers/uuid';
+import { visiblePreChatFields } from '../helpers/preChatFields';
 import { hotQuestions } from '../helpers/hotQuestions';
 import { soundEnabled } from '../helpers/WidgetAudioNotificationHelper';
 import { defineAsyncComponent, computed, onUnmounted, ref, watch } from 'vue';
@@ -16,7 +18,11 @@ const ArticleContainer = defineAsyncComponent(
 
 const store = useStore();
 const router = useRouter();
-const { locale } = useI18n();
+const { locale, t } = useI18n();
+function historyPreview(preview) {
+  if (preview === 'Please rate the conversation') return t('CSAT.TITLE');
+  return preview || t('CONTINUE_CONVERSATION');
+}
 const tab = ref('HOME');
 const portalSlug = computed(() => window.chatwootWebChannel?.portal?.slug);
 const tabs = computed(() =>
@@ -30,10 +36,6 @@ watch(tabs, keys => {
 const shortcuts = computed(() =>
   hotQuestions(locale.value.startsWith('zh')).slice(0, 4)
 );
-function ask(index) {
-  store.dispatch('campaign/resetCampaign');
-  router.replace({ name: 'prechat-form', query: { shortcut: String(index) } });
-}
 const availableAgents = computed(() => store.getters['agent/availableAgents']);
 const visible = computed(
   () => !IFrameHelper.isIFrame() || store.getters['appConfig/getIsWidgetOpen']
@@ -175,6 +177,57 @@ onUnmounted(() => {
   emitter.off(ON_HISTORY_CHANGED, scheduleRefresh);
 });
 
+const sending = ref(null);
+const shortcutFailed = ref(false);
+let lastAttempt;
+async function ask(index) {
+  const message = shortcuts.value[index]?.trim?.();
+  if (
+    !message ||
+    opening.value ||
+    !canStart.value ||
+    store.getters['conversation/getIsCreating']
+  )
+    return;
+  store.dispatch('campaign/resetCampaign');
+  const channel = window.chatwootWebChannel;
+  const options = channel.preChatFormOptions || {};
+  const user = store.getters['contacts/getCurrentUser'];
+  if (
+    channel.preChatFormEnabled &&
+    visiblePreChatFields(options.pre_chat_fields || [], user).length
+  ) {
+    await router.replace({
+      name: 'prechat-form',
+      query: { shortcut: String(index) },
+    });
+    return;
+  }
+
+  const meta = store.state.conversation.meta;
+  if (lastAttempt?.message !== message || lastAttempt.meta !== meta)
+    lastAttempt = { message, meta, echoId: getUuid() };
+  opening.value = true;
+  sending.value = index;
+  shortcutFailed.value = false;
+  try {
+    const created = await store.dispatch('conversation/createConversation', {
+      message,
+      echoId: lastAttempt.echoId,
+      customAttributes: {},
+    });
+    if (created) {
+      await router.replace({ name: 'messages' });
+    } else if (meta === store.state.conversation.meta) {
+      shortcutFailed.value = true;
+      refresh();
+    }
+  } finally {
+    sending.value = null;
+    opening.value = false;
+  }
+}
+
 function startConversation() {
   const useForm =
     hasConversation.value ||
@@ -246,18 +299,30 @@ async function openConversation(item) {
       :disabled="opening"
       @start-conversation="startConversation"
     />
-    <div v-if="tab === 'HOME' && canStart" class="flex flex-wrap gap-2">
+    <div v-if="tab === 'HOME' && canStart" class="grid grid-cols-2 gap-2">
       <button
         v-for="(question, index) in shortcuts"
         :key="index"
         type="button"
-        class="rounded-xl bg-n-background px-3 py-2 text-sm text-n-slate-12 shadow-sm"
+        class="flex min-w-0 items-center justify-between gap-1 rounded-xl bg-n-background px-3 py-3 text-start text-sm text-n-slate-12 shadow-sm hover:bg-n-slate-3 focus-visible:ring-2 focus-visible:ring-n-blue-8"
+        :aria-busy="sending === index"
         :disabled="opening"
         @click="ask(index)"
       >
-        {{ question }}
+        <span class="[overflow-wrap:anywhere]">{{ question }}</span>
+        <span
+          class="size-4 shrink-0 text-n-slate-10"
+          :class="
+            sending === index
+              ? 'i-lucide-loader-circle animate-spin'
+              : 'i-lucide-arrow-up-right'
+          "
+        />
       </button>
     </div>
+    <p v-if="shortcutFailed" role="alert" class="text-sm text-n-ruby-11">
+      {{ $t('CREATE_FAILED') }}
+    </p>
     <button
       v-if="tab !== 'HELP' && single && !history.length && hasConversation"
       type="button"
@@ -296,7 +361,7 @@ async function openConversation(item) {
         />
         <span class="min-w-0 flex-1">
           <span class="block truncate text-sm text-n-slate-12">{{
-            item.preview || $t('CONTINUE_CONVERSATION')
+            historyPreview(item.preview)
           }}</span>
           <span class="block text-xs text-n-slate-10"
             >#{{ item.id }} ·
